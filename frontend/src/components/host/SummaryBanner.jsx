@@ -1,0 +1,36 @@
+import Spinner from '../ui/Spinner';
+
+function Stat({ label, value, tone }) {
+  return (
+    <div className={`rounded-xl border px-4 py-3 ${tone}`}>
+      <div className="text-2xl font-semibold tabular-nums">{value}</div>
+      <div className="text-xs font-medium uppercase tracking-wide opacity-80">{label}</div>
+    </div>
+  );
+}
+
+/** Live totals at the top of the host dashboard, plus the CSV export button. */
+export default function SummaryBanner({ summary, error, onExport, exporting }) {
+  const s = summary || {};
+  const show = (value) => (summary ? value : '–');
+
+  return (
+    <section aria-label="Guest summary" className="card p-4 sm:p-5">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat label="Families invited" value={show(s.totalFamilies)} tone="border-maroon-200 bg-maroon-50 text-maroon-900" />
+        <Stat label="Responded" value={show(s.responded)} tone="border-emerald-200 bg-emerald-50 text-emerald-900" />
+        <Stat label="Pending" value={show(s.pending)} tone="border-amber-200 bg-amber-50 text-amber-900" />
+        <Stat label="Confirmed guests" value={show(s.totalConfirmedGuests)} tone="border-gold-300 bg-gold-50 text-gold-700" />
+      </div>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs text-stone-600">
+          {error ? error : 'Updates automatically. Confirmed guests count the family head, members and kids.'}
+        </p>
+        <button type="button" className="btn btn-outline btn-sm" onClick={onExport} disabled={exporting}>
+          {exporting && <Spinner />}
+          Export guest list (CSV)
+        </button>
+      </div>
+    </section>
+  );
+}

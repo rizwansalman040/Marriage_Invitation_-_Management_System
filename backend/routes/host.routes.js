@@ -1,0 +1,46 @@
+'use strict';
+
+const express = require('express');
+const templates = require('../controllers/templateController');
+const invites = require('../controllers/inviteController');
+const dashboard = require('../controllers/dashboardController');
+const { authenticate, requireRole } = require('../middleware/auth');
+const { uploadBaseImage } = require('../middleware/upload');
+const { validate } = require('../middleware/validate');
+const {
+  paginationRules,
+  templateRules,
+  templateIdRules,
+  inviteCreateRules,
+  inviteUpdateRules,
+  inviteListRules,
+  inviteIdRules,
+  inviteLockRules,
+} = require('../middleware/validators');
+
+const router = express.Router();
+
+// Approved hosts only. Every controller below also filters by req.user.id.
+router.use(authenticate, requireRole('host'));
+
+// Templates (multipart routes parse the upload first, then validate the fields)
+router.get('/templates', validate(paginationRules), templates.listTemplates);
+router.post('/templates', uploadBaseImage, validate(templateRules(false)), templates.createTemplate);
+router.get('/templates/:id', validate(templateIdRules), templates.getTemplate);
+router.put('/templates/:id', uploadBaseImage, validate(templateIdRules, templateRules(true)), templates.updateTemplate);
+router.delete('/templates/:id', validate(templateIdRules), templates.deleteTemplate);
+
+// Family invitations
+router.get('/invites', validate(inviteListRules), invites.listInvites);
+router.post('/invites', validate(inviteCreateRules), invites.createInvite);
+router.get('/invites/:id', validate(inviteIdRules), invites.getInvite);
+router.put('/invites/:id', validate(inviteUpdateRules), invites.updateInvite);
+router.delete('/invites/:id', validate(inviteIdRules), invites.deleteInvite);
+router.post('/invites/:id/regenerate-card', validate(inviteIdRules), invites.regenerateCard);
+router.patch('/invites/:id/lock', validate(inviteLockRules), invites.setLock);
+
+// Dashboard and export
+router.get('/dashboard', dashboard.getSummary);
+router.get('/export.csv', dashboard.exportCsv);
+
+module.exports = router;

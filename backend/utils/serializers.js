@@ -1,0 +1,85 @@
+'use strict';
+
+const env = require('../config/env');
+const FamilyInvite = require('../models/FamilyInvite');
+
+/**
+ * Public shape of a user (never includes the password hash).
+ *
+ * @param {object} user - Mongoose document or lean object.
+ * @returns {{_id: *, name: string, email: string, role: string, status: string, createdAt: Date}}
+ */
+function toUserDTO(user) {
+  return {
+    _id: user._id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    status: user.status,
+    createdAt: user.createdAt,
+  };
+}
+
+/**
+ * Shape of a template returned to its owner (omits host id and storage id).
+ *
+ * @param {object} t - Mongoose document or lean object.
+ * @returns {object}
+ */
+function toTemplateDTO(t) {
+  const colors = t.themeColors && typeof t.themeColors.toObject === 'function' ? t.themeColors.toObject() : t.themeColors;
+  return {
+    _id: t._id,
+    brideName: t.brideName,
+    groomName: t.groomName,
+    eventTitle: t.eventTitle,
+    eventDate: t.eventDate,
+    venue: t.venue,
+    themeColors: colors,
+    fontStyle: t.fontStyle,
+    baseAssetUrl: t.baseAssetUrl,
+    rsvpDeadline: t.rsvpDeadline || null,
+    createdAt: t.createdAt,
+    updatedAt: t.updatedAt,
+  };
+}
+
+/**
+ * Builds the shareable link a family head opens from WhatsApp.
+ *
+ * @param {string} token - The invite token.
+ * @returns {string} FRONTEND_PUBLIC_URL + /invite/<token>
+ */
+function buildInviteLink(token) {
+  return `${env.FRONTEND_PUBLIC_URL}/invite/${token}`;
+}
+
+/**
+ * Shape of a family invitation as the host sees it (includes the link, the
+ * members and the computed attendingCount).
+ *
+ * @param {object} invite - Mongoose document or lean object (template may be populated).
+ * @returns {object}
+ */
+function toInviteDTO(invite) {
+  return {
+    _id: invite._id,
+    familyHeadName: invite.familyHeadName,
+    phone: invite.phone || '',
+    template: invite.template,
+    inviteToken: invite.inviteToken,
+    inviteLink: buildInviteLink(invite.inviteToken),
+    gifUrl: invite.gifUrl,
+    rsvpMode: invite.rsvpMode,
+    rsvpStatus: invite.rsvpStatus,
+    totalCount: invite.totalCount || 0,
+    members: (invite.members || []).map((m) => ({ name: m.name, relation: m.relation, kidsCount: m.kidsCount || 0 })),
+    attendingCount: FamilyInvite.countAttending(invite),
+    isLocked: Boolean(invite.isLocked),
+    respondedAt: invite.respondedAt || null,
+    createdAt: invite.createdAt,
+    updatedAt: invite.updatedAt,
+  };
+}
+
+module.exports = { toUserDTO, toTemplateDTO, toInviteDTO, buildInviteLink };

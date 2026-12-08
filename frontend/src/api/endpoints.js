@@ -1,0 +1,72 @@
+import { api } from './axios';
+
+const data = (promise) => promise.then((response) => response.data);
+
+export const authApi = {
+  register: (values) => data(api.post('/auth/register', values)),
+  login: (values) => data(api.post('/auth/login', values)),
+  logout: () => data(api.post('/auth/logout')),
+  me: () => data(api.get('/auth/me')),
+};
+
+export const adminApi = {
+  listHosts: (params) => data(api.get('/admin/hosts', { params })),
+  setHostStatus: (id, status) => data(api.patch(`/admin/hosts/${id}/status`, { status })),
+  deleteHost: (id) => data(api.delete(`/admin/hosts/${id}`)),
+};
+
+/**
+ * Builds the multipart body the template endpoints expect:
+ * flat fields, themeColors[key] for colors, and the file in "baseImage".
+ */
+export function buildTemplateFormData(values, file) {
+  const form = new FormData();
+  ['brideName', 'groomName', 'eventTitle', 'venue', 'eventDate', 'fontStyle', 'rsvpDeadline'].forEach((key) => {
+    if (values[key] !== undefined && values[key] !== null) form.append(key, values[key]);
+  });
+  Object.entries(values.themeColors || {}).forEach(([key, value]) => {
+    if (value) form.append(`themeColors[${key}]`, value);
+  });
+  if (file) form.append('baseImage', file);
+  return form;
+}
+
+/** Saves a Blob as a file download in the browser. */
+function saveBlob(blob, filename) {
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+}
+
+export const hostApi = {
+  listTemplates: (params) => data(api.get('/host/templates', { params })),
+  createTemplate: (values, file) => data(api.post('/host/templates', buildTemplateFormData(values, file))),
+  updateTemplate: (id, values, file) => data(api.put(`/host/templates/${id}`, buildTemplateFormData(values, file))),
+  deleteTemplate: (id) => data(api.delete(`/host/templates/${id}`)),
+
+  listInvites: (params) => data(api.get('/host/invites', { params })),
+  createInvite: (values) => data(api.post('/host/invites', values)),
+  updateInvite: (id, values) => data(api.put(`/host/invites/${id}`, values)),
+  deleteInvite: (id) => data(api.delete(`/host/invites/${id}`)),
+  regenerateCard: (id) => data(api.post(`/host/invites/${id}/regenerate-card`)),
+  setLock: (id, isLocked) => data(api.patch(`/host/invites/${id}/lock`, { isLocked })),
+
+  getSummary: () => data(api.get('/host/dashboard')),
+
+  /** Downloads the grouped guest list as a CSV file. */
+  async downloadGuestList() {
+    const response = await api.get('/host/export.csv', { responseType: 'blob' });
+    const stamp = new Date().toISOString().slice(0, 10);
+    saveBlob(response.data, `guest-list-${stamp}.csv`);
+  },
+};
+
+export const publicApi = {
+  getInvite: (token) => data(api.get(`/invites/public/${token}`)),
+  submitRsvp: (token, payload) => data(api.post(`/invites/public/${token}/rsvp`, payload)),
+};

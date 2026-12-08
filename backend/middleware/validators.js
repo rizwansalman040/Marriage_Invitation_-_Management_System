@@ -1,0 +1,240 @@
+'use strict';
+
+const { body, param, query } = require('express-validator');
+const User = require('../models/User');
+const Template = require('../models/Template');
+const FamilyInvite = require('../models/FamilyInvite');
+const { cleanText } = require('../utils/sanitize');
+
+const HEX_COLOR = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
+const TOKEN_PATTERN = /^[a-f0-9]{48}$/;
+const PHONE_PATTERN = /^[0-9+()\-\s]*$/;
+
+// ---------------------------------------------------------------------------
+// Reusable pieces
+// ---------------------------------------------------------------------------
+
+const idParam = (name = 'id') => param(name).isMongoId().withMessage('That identifier is not valid.');
+
+const paginationRules = [
+  query('page').optional().isInt({ min: 1 }).withMessage('page must be 1 or more.').toInt(),
+  query('limit').optional().isInt({ min: 1 }).withMessage('limit must be 1 or more (maximum 50).').toInt(),
+];
+
+const searchRule = query('q')
+  .optional()
+  .trim()
+  .isLength({ max: 80 })
+  .withMessage('Search text is too long.');
+
+/**
+ * Starts a body() chain that is required on create and optional on update.
+ *
+ * @param {string} field - Body field path.
+ * @param {string} label - Human label for the message.
+ * @param {boolean} partial - True for updates (field optional).
+ */
+function requiredOrOptional(field, label, partial) {
+  const chain = body(field);
+  return partial ? chain.optional() : chain.exists({ checkFalsy: true }).withMessage(`${label} is required.`).bail();
+}
+
+// ---------------------------------------------------------------------------
+// Auth
+// ---------------------------------------------------------------------------
+
+const registerRules = [
+  body('name').isString().withMessage('Name is required.').bail().customSanitizer(cleanText)
+    .isLength({ min: 2, max: 80 }).withMessage('Name must be 2 to 80 characters.'),
+  body('email').isString().withMessage('Email is required.').bail().trim()
+    .isEmail().withMessage('Enter a valid email address.')
+    .isLength({ max: 254 }).withMessage('Email is too long.')
+    .customSanitizer((v) => v.toLowerCase()),
+  body('password').isString().withMessage('Password is required.').bail()
+    .isLength({ min: 8, max: 72 }).withMessage('Password must be 8 to 72 characters.')
+    .custom((v) => Buffer.byteLength(v, 'utf8') <= 72).withMessage('Password is too long.'),
+];
+
+const loginRules = [
+  body('email').isString().withMessage('Email is required.').bail().trim()
+    .isEmail().withMessage('Enter a valid email address.')
+    .customSanitizer((v) => v.toLowerCase()),
+  body('password').isString().withMessage('Password is required.').bail()
+    .isLength({ min: 1, max: 72 }).withMessage('Password is required.'),
+];
+
+// ---------------------------------------------------------------------------
+// Admin
+// ---------------------------------------------------------------------------
+
+const adminListHostsRules = [
+  ...paginationRules,
+  query('status').optional().isIn(User.STATUSES).withMessage('status must be pending, approved or blocked.'),
+  searchRule,
+];
+
+const adminHostStatusRules = [
+  idParam('id'),
+  body('status').isIn(User.STATUSES).withMessage('status must be pending, approved or blocked.'),
+];
+
+const adminHostIdRules = [idParam('id')];
+
+// ---------------------------------------------------------------------------
+// Templates
+// ---------------------------------------------------------------------------
+
+/**
+ * Rules for creating (partial=false) or updating (partial=true) a template.
+ * Multipart bracket fields such as themeColors[primary] arrive as a nested
+ * object; a JSON string in "themeColors" is also accepted.
+ *
+ * @param {boolean} partial
+ * @returns {Array}
+ */
+function templateRules(partial) {
+  const text = (field, label, max) =>
+    requiredOrOptional(field, label, partial)
+      .customSanitizer(cleanText)
+      .isLength({ min: 1, max })
+      .withMessage(`${label} must be 1 to ${max} characters.`);
+
+  const color = (key, label) =>
+    body(`themeColors.${key}`)
+      .optional()
+      .trim()
+      .matches(HEX_COLOR)
+      .withMessage(`${label} must be a hex color such as #7a1f2b.`);
+
+  return [
+    text('brideName', 'Bride name', 60),
+    text('groomName', 'Groom name', 60),
+    text('eventTitle', 'Event title', 60),
+    text('venue', 'Venue', 160),
+    requiredOrOptional('eventDate', 'Event date', partial)
+      .isISO8601().withMessage('Event date must be a valid date.').toDate(),
+    body('rsvpDeadline')
+      .optional({ values: 'falsy' })
+      .isISO8601().withMessage('RSVP deadline must be a valid date.').toDate(),
+    body('fontStyle').optional().isIn(Template.FONT_STYLES)
+      .withMessage(`Font style must be one of: ${Template.FONT_STYLES.join(', ')}.`),
+    body('themeColors')
+      .optional()
+      .customSanitizer((value) => {
+        if (typeof value !== 'string') return value;
+        try {
+          return JSON.parse(value);
+        } catch (err) {
+          return {};
+        }
+      }),
+    color('primary', 'Primary color'),
+    color('secondary', 'Secondary color'),
+    color('accent', 'Accent color'),
+    color('text', 'Text color'),
+    color('background', 'Background color'),
+  ];
+}
+
+const templateIdRules = [idParam('id')];
+
+// ---------------------------------------------------------------------------
+// Family invitations (host)
+// ---------------------------------------------------------------------------
+
+const phoneRule = body('phone')
+  .optional({ values: 'falsy' })
+  .trim()
+  .isLength({ max: 20 }).withMessage('Phone number is too long.')
+  .matches(PHONE_PATTERN).withMessage('Phone may contain only digits, spaces, + ( ) and -.');
+
+const inviteCreateRules = [
+  body('familyHeadName').isString().withMessage('Family head name is required.').bail()
+    .customSanitizer(cleanText)
+    .isLength({ min: 2, max: 120 }).withMessage('Family head name must be 2 to 120 characters.'),
+  body('templateId').isMongoId().withMessage('Choose a valid template.'),
+  phoneRule,
+];
+
+const inviteUpdateRules = [
+  idParam('id'),
+  body('familyHeadName').optional().isString().bail()
+    .customSanitizer(cleanText)
+    .isLength({ min: 2, max: 120 }).withMessage('Family head name must be 2 to 120 characters.'),
+  body('templateId').optional().isMongoId().withMessage('Choose a valid template.'),
+  phoneRule,
+];
+
+const inviteListRules = [
+  ...paginationRules,
+  query('status').optional().isIn(FamilyInvite.RSVP_STATUSES)
+    .withMessage('status must be pending, confirmed or declined.'),
+  query('templateId').optional().isMongoId().withMessage('templateId is not valid.'),
+  searchRule,
+];
+
+const inviteIdRules = [idParam('id')];
+
+const inviteLockRules = [
+  idParam('id'),
+  body('isLocked').isBoolean().withMessage('isLocked must be true or false.').toBoolean(),
+];
+
+// ---------------------------------------------------------------------------
+// Public family-head endpoints
+// ---------------------------------------------------------------------------
+
+const tokenRules = [
+  param('inviteToken').matches(TOKEN_PATTERN).withMessage('This invitation link is not valid.'),
+];
+
+// Conditions deciding which RSVP rules apply. headcountOnly is sanitized to a
+// real boolean by the first rule, which always runs before these are read.
+const isDeclined = (value, { req }) => req.body.rsvpStatus === 'declined';
+const isQuick = (value, { req }) => req.body.rsvpStatus !== 'declined' && req.body.headcountOnly === true;
+const isDetailed = (value, { req }) => req.body.rsvpStatus !== 'declined' && req.body.headcountOnly !== true;
+
+const rsvpRules = [
+  ...tokenRules,
+  body('rsvpStatus').optional().isIn(['confirmed', 'declined'])
+    .withMessage('rsvpStatus must be confirmed or declined.'),
+  body('headcountOnly').optional().isBoolean().withMessage('headcountOnly must be true or false.').toBoolean(),
+  // Quick count mode
+  body('totalCount').if(isQuick)
+    .isInt({ min: 1, max: FamilyInvite.MAX_TOTAL_COUNT })
+    .withMessage(`Total count must be a whole number from 1 to ${FamilyInvite.MAX_TOTAL_COUNT}.`)
+    .toInt(),
+  // Detailed mode
+  body('members').if(isDetailed).optional()
+    .isArray({ max: FamilyInvite.MAX_MEMBERS })
+    .withMessage(`You can add at most ${FamilyInvite.MAX_MEMBERS} family members.`),
+  body('members.*.name').if(isDetailed)
+    .isString().withMessage('Each member needs a name.').bail()
+    .customSanitizer(cleanText)
+    .isLength({ min: 1, max: 80 }).withMessage('Each member name must be 1 to 80 characters.'),
+  body('members.*.relation').if(isDetailed)
+    .isIn(FamilyInvite.RELATIONS)
+    .withMessage(`Relation must be one of: ${FamilyInvite.RELATIONS.join(', ')}.`),
+  body('members.*.kidsCount').if(isDetailed).optional()
+    .isInt({ min: 0, max: 20 }).withMessage('Kids count must be a whole number from 0 to 20.')
+    .toInt(),
+];
+
+module.exports = {
+  registerRules,
+  loginRules,
+  adminListHostsRules,
+  adminHostStatusRules,
+  adminHostIdRules,
+  templateRules,
+  templateIdRules,
+  inviteCreateRules,
+  inviteUpdateRules,
+  inviteListRules,
+  inviteIdRules,
+  inviteLockRules,
+  tokenRules,
+  rsvpRules,
+  paginationRules,
+  isDeclined, // exported for tests
+};

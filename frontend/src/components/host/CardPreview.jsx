@@ -1,0 +1,41 @@
+import { DEFAULT_COLORS, FONT_CSS, formatDate } from '../../lib/format';
+
+/**
+ * Live approximation of the generated card. The real card is drawn by
+ * Cloudinary from the same settings; this preview uses the same layout and
+ * proportions (sizes scale with the card width using container units).
+ */
+export default function CardPreview({ values, imageUrl, familyName = 'Mr. & Mrs. Sample Family', label }) {
+  const colors = { ...DEFAULT_COLORS, ...(values.themeColors || {}) };
+  const font = FONT_CSS[values.fontStyle] || FONT_CSS.classic;
+  const couple = [values.brideName, values.groomName].filter(Boolean).join(' & ') || 'Bride & Groom';
+
+  const line = (style, text) => (
+    <div className="absolute inset-x-0 px-[6%] text-center leading-tight" style={{ ...font, ...style }}>
+      {text}
+    </div>
+  );
+
+  return (
+    <div
+      className="relative w-full overflow-hidden rounded-xl border border-ivory-300"
+      style={{
+        containerType: 'inline-size',
+        aspectRatio: '4 / 3',
+        backgroundColor: colors.primary,
+        backgroundImage: imageUrl ? `url("${imageUrl}")` : undefined,
+        backgroundSize: 'cover',
+        backgroundPosition: 'center',
+      }}
+      role="img"
+      aria-label={label || `Preview of the invitation card for ${familyName}`}
+    >
+      <div className="absolute inset-0 bg-black/20" />
+      {line({ top: '7cqw', fontSize: '5.8cqw', fontWeight: 700, color: colors.accent }, values.eventTitle || 'Event title')}
+      {line({ top: '15.5cqw', fontSize: '7.4cqw', color: colors.text }, couple)}
+      {line({ top: '50%', transform: 'translateY(-50%)', fontSize: '5cqw', color: colors.accent }, familyName)}
+      {line({ bottom: '13cqw', fontSize: '4.2cqw', color: colors.text }, formatDate(values.eventDate) || 'Event date')}
+      {line({ bottom: '6cqw', fontSize: '3.4cqw', color: colors.text }, values.venue || 'Venue')}
+    </div>
+  );
+}

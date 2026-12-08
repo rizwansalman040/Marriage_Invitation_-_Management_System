@@ -1,0 +1,49 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html { scroll-behavior: smooth; }
+  body { @apply bg-ivory-100 font-sans text-stone-800 antialiased; }
+  h1, h2, h3 { @apply font-display text-maroon-800; }
+  :focus-visible { @apply outline outline-2 outline-offset-2 outline-maroon-600; }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition
+      disabled:cursor-not-allowed disabled:opacity-60;
+  }
+  .btn-primary { @apply bg-maroon-700 text-ivory-50 hover:bg-maroon-800; }
+  .btn-emerald { @apply bg-emerald-600 text-white hover:bg-emerald-700; }
+  .btn-gold { @apply bg-gold-400 text-maroon-900 hover:bg-gold-300; }
+  .btn-outline { @apply border border-maroon-700 bg-white text-maroon-700 hover:bg-maroon-50; }
+  .btn-ghost { @apply text-maroon-700 hover:bg-maroon-50; }
+  .btn-danger { @apply bg-red-700 text-white hover:bg-red-800; }
+  .btn-sm { @apply min-h-[36px] px-3 py-1.5 text-xs; }
+
+  .input {
+    @apply w-full rounded-lg border border-ivory-300 bg-white px-3 py-2.5 text-base text-stone-900
+      placeholder:text-stone-400 focus:border-maroon-600 focus:outline-none focus:ring-2 focus:ring-maroon-200
+      disabled:bg-ivory-100;
+  }
+  .label { @apply mb-1 block text-sm font-medium text-stone-700; }
+  .hint { @apply mt-1 text-xs text-stone-500; }
+  .field-error { @apply mt-1 text-sm text-red-700; }
+
+  .card { @apply rounded-2xl border border-ivory-300 bg-white shadow-soft; }
+
+  .badge { @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium; }
+  .badge-pending { @apply bg-amber-100 text-amber-900; }
+  .badge-approved, .badge-confirmed { @apply bg-emerald-100 text-emerald-900; }
+  .badge-declined { @apply bg-stone-200 text-stone-800; }
+  .badge-blocked { @apply bg-red-100 text-red-900; }
+  .badge-locked { @apply bg-maroon-100 text-maroon-900; }
+
+  .page { @apply mx-auto w-full max-w-6xl px-4 py-8; }
+  .gold-rule { @apply mx-auto h-px w-24 bg-gold-400; }
+}
