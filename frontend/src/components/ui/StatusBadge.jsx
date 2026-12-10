@@ -2,6 +2,8 @@ const LABELS = {
   pending: 'Pending',
   approved: 'Approved',
   blocked: 'Blocked',
+  rejected: 'Rejected',
+  deleted: 'In trash',
   confirmed: 'Confirmed',
   declined: 'Declined',
 };

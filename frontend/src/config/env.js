@@ -23,7 +23,7 @@ const isTrue = (value) => String(value || '').trim().toLowerCase() === 'true';
 
 export const env = Object.freeze({
   API_BASE_URL: apiBase,
-  APP_NAME: String(raw.VITE_APP_NAME || 'Shaadi Invitations').trim(),
+  APP_NAME: String(raw.VITE_APP_NAME || 'Wedding Invitations').trim(),
   ENABLE_DEV_LOGIN: isTrue(raw.VITE_ENABLE_DEV_LOGIN),
   USE_BEARER_FALLBACK: isTrue(raw.VITE_USE_BEARER_FALLBACK),
   IS_PROD: Boolean(raw.PROD),

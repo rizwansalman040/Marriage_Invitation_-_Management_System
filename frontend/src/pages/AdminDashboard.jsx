@@ -9,12 +9,15 @@ import ConfirmDialog from '../components/ui/ConfirmDialog';
 import Pagination from '../components/ui/Pagination';
 import EmptyState from '../components/ui/EmptyState';
 import { Skeleton } from '../components/ui/Skeleton';
+import InvitationModeration from '../components/admin/InvitationModeration';
 
 const STATUS_FILTERS = [
   { value: '', label: 'All statuses' },
   { value: 'pending', label: 'Pending' },
   { value: 'approved', label: 'Approved' },
   { value: 'blocked', label: 'Blocked' },
+  { value: 'rejected', label: 'Rejected' },
+  { value: 'deleted', label: 'Trash' },
 ];
 
 export default function AdminDashboard() {
@@ -31,6 +34,8 @@ export default function AdminDashboard() {
   const [busyId, setBusyId] = useState('');
   const [toDelete, setToDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [summary, setSummary] = useState(null);
+  const [section, setSection] = useState('hosts');
 
   // Wait until the admin stops typing before searching.
   useEffect(() => {
@@ -45,7 +50,12 @@ export default function AdminDashboard() {
     setLoading(true);
     setError('');
     try {
-      setData(await adminApi.listHosts({ page, limit: 20, q: q || undefined, status: status || undefined }));
+      const [result, dashboard] = await Promise.all([
+        adminApi.listHosts({ page, limit: 20, q: q || undefined, status: status || undefined }),
+        adminApi.getSummary(),
+      ]);
+      setData(result);
+      setSummary(dashboard.summary);
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -55,13 +65,13 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     load();
-  }, [load]);
+  }, [load, section]);
 
   const changeStatus = async (host, next) => {
     setBusyId(host._id);
     try {
-      const res = await adminApi.setHostStatus(host._id, next);
-      setData((d) => ({ ...d, hosts: d.hosts.map((h) => (h._id === host._id ? { ...h, status: res.host.status } : h)) }));
+      await adminApi.setHostStatus(host._id, next);
+      await load();
       toast.success(`${host.name} is now ${next}.`);
     } catch (err) {
       toast.error(getErrorMessage(err));
@@ -73,8 +83,9 @@ export default function AdminDashboard() {
   const confirmDelete = async () => {
     setDeleting(true);
     try {
-      await adminApi.deleteHost(toDelete._id);
-      toast.success(`${toDelete.name} and all their data were removed.`);
+      const remove = toDelete.status === 'deleted' ? adminApi.permanentlyDeleteHost : adminApi.deleteHost;
+      const result = await remove(toDelete._id);
+      toast.success(result.message);
       setToDelete(null);
       load();
     } catch (err) {
@@ -85,11 +96,29 @@ export default function AdminDashboard() {
   };
 
   return (
-    <div className="page">
+    <div className="page grid gap-6 md:grid-cols-[180px_minmax(0,1fr)]">
+      <nav aria-label="Administration" className="flex flex-wrap gap-2 md:flex-col">
+        <button type="button" className={`btn ${section === 'hosts' ? 'btn-primary' : 'btn-outline'}`}
+          aria-current={section === 'hosts' ? 'page' : undefined} onClick={() => setSection('hosts')}>Hosts</button>
+        <button type="button" className={`btn ${section === 'invitations' ? 'btn-primary' : 'btn-outline'}`}
+          aria-current={section === 'invitations' ? 'page' : undefined} onClick={() => setSection('invitations')}>Invitations</button>
+      </nav>
+      {section === 'invitations' ? <InvitationModeration /> : (
+      <section>
       <h1 className="text-3xl">Host administration</h1>
       <p className="mt-1 text-sm text-stone-600">
-        Approve, block or remove hosts. For privacy, this screen shows only counts: never family names, members or phone numbers.
+        Review host registrations and manage account access.
       </p>
+      {summary && (
+        <dl className="mt-6 grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          {[['Users', 'users'], ['Pending approvals', 'pending'], ['Blocked users', 'blocked'], ['Invitations', 'invitations'], ['Guests', 'guests']].map(([label, key]) => (
+            <div key={key} className="card p-4">
+              <dt className="text-sm text-stone-600">{label}</dt>
+              <dd className="text-2xl font-semibold tabular-nums">{summary[key]}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
 
       <div className="mt-6 flex flex-col gap-3 sm:flex-row">
         <div className="flex-1">
@@ -145,18 +174,23 @@ export default function AdminDashboard() {
                     <td className="px-4 py-3 text-right tabular-nums">{host.participantCount}</td>
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap justify-end gap-2">
-                        {host.status !== 'approved' && (
+                        {host.status !== 'approved' && host.status !== 'deleted' && (
                           <button type="button" className="btn btn-emerald btn-sm" disabled={busyId === host._id} onClick={() => changeStatus(host, 'approved')}>
                             {host.status === 'blocked' ? 'Unblock' : 'Approve'}
                           </button>
                         )}
-                        {host.status !== 'blocked' && (
+                        {host.status === 'pending' && (
+                          <button type="button" className="btn btn-outline btn-sm" disabled={busyId === host._id} onClick={() => changeStatus(host, 'rejected')}>
+                            Reject
+                          </button>
+                        )}
+                        {host.status === 'approved' && (
                           <button type="button" className="btn btn-outline btn-sm" disabled={busyId === host._id} onClick={() => changeStatus(host, 'blocked')}>
                             Block
                           </button>
                         )}
                         <button type="button" className="btn btn-danger btn-sm" disabled={busyId === host._id} onClick={() => setToDelete(host)}>
-                          Remove
+                          {host.status === 'deleted' ? 'Delete permanently' : 'Move to trash'}
                         </button>
                       </div>
                     </td>
@@ -173,12 +207,14 @@ export default function AdminDashboard() {
         open={Boolean(toDelete)}
         danger
         busy={deleting}
-        title="Remove this host?"
-        message={toDelete ? `This permanently deletes ${toDelete.name}, their templates, all family invitations and uploaded images. It cannot be undone.` : ''}
-        confirmLabel="Remove host"
+        title={toDelete?.status === 'deleted' ? 'Permanently delete this host?' : 'Move this host to trash?'}
+        message={toDelete?.status === 'deleted' ? `This permanently deletes ${toDelete.name}, their templates and family invitations.` : 'This suspends access to the account and its RSVP pages.'}
+        confirmLabel={toDelete?.status === 'deleted' ? 'Delete permanently' : 'Move to trash'}
         onConfirm={confirmDelete}
         onCancel={() => setToDelete(null)}
       />
+      </section>
+      )}
     </div>
   );
 }

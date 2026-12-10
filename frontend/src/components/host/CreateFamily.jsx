@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { hostApi } from '../../api/endpoints';
 import { normalizeError } from '../../api/axios';
 import { useToast } from '../../context/ToastContext';
-import { copyText, formatDate, inviteMessage, whatsappUrl } from '../../lib/format';
+import { copyText, formatDate } from '../../lib/format';
+import CardActions from './CardActions';
 import FormField from '../ui/FormField';
 import Spinner from '../ui/Spinner';
 import EmptyState from '../ui/EmptyState';
@@ -97,9 +98,7 @@ export default function CreateFamily({ templates, onCreated, onGoToTemplates }) 
                 <button type="button" className="btn btn-primary" onClick={copyLink}>Copy</button>
               </div>
             </div>
-            <a href={whatsappUrl(inviteMessage(created))} target="_blank" rel="noopener noreferrer" className="btn btn-emerald w-full">
-              Share on WhatsApp
-            </a>
+            <CardActions invite={created} />
           </div>
         ) : (
           <div className="rounded-2xl border border-dashed border-gold-400 bg-ivory-50 p-8 text-center text-sm text-stone-600">

@@ -11,6 +11,27 @@ import EmptyState from '../ui/EmptyState';
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const ALLOWED_TYPES = ['image/gif', 'image/png', 'image/jpeg', 'image/webp'];
+const CARD_SIZES = [
+  { label: '5 × 7 portrait', width: 1000, height: 1400 },
+  { label: 'Story', width: 1080, height: 1920 },
+  { label: 'Square', width: 1080, height: 1080 },
+  { label: 'A5', width: 1748, height: 2480 },
+];
+
+function makeBlankBackground(width, height, color) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d');
+  context.fillStyle = color;
+  context.fillRect(0, 0, width, height);
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      if (blob) resolve(new File([blob], 'blank-card.png', { type: 'image/png' }));
+      else reject(new Error('Could not create the background image.'));
+    });
+  });
+}
 
 const COLOR_FIELDS = [
   { key: 'primary', label: 'Primary' },
@@ -25,6 +46,10 @@ const emptyForm = () => ({
   groomName: '',
   eventTitle: '',
   eventDate: '',
+  eventTime: '',
+  mapUrl: '',
+  cardWidth: 1000,
+  cardHeight: 1400,
   venue: '',
   rsvpDeadline: '',
   fontStyle: 'classic',
@@ -36,6 +61,10 @@ const fromTemplate = (t) => ({
   groomName: t.groomName,
   eventTitle: t.eventTitle,
   eventDate: toDateInput(t.eventDate),
+  eventTime: t.eventTime || '',
+  mapUrl: t.mapUrl || '',
+  cardWidth: t.cardWidth ?? '',
+  cardHeight: t.cardHeight ?? '',
   venue: t.venue,
   rsvpDeadline: toDateInput(t.rsvpDeadline),
   fontStyle: t.fontStyle || 'classic',
@@ -54,6 +83,7 @@ export default function TemplateStudio({ templates, onChanged }) {
   const [busy, setBusy] = useState(false);
   const [toDelete, setToDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [customSize, setCustomSize] = useState(false);
 
   // Local preview of the chosen file; released when it changes.
   useEffect(() => {
@@ -73,6 +103,7 @@ export default function TemplateStudio({ templates, onChanged }) {
 
   const startNew = () => {
     setEditing(null);
+    setCustomSize(false);
     setForm(emptyForm());
     setFile(null);
     setErrors({});
@@ -81,6 +112,7 @@ export default function TemplateStudio({ templates, onChanged }) {
 
   const startEdit = (template) => {
     setEditing(template);
+    setCustomSize(false);
     setForm(fromTemplate(template));
     setFile(null);
     setErrors({});
@@ -115,7 +147,14 @@ export default function TemplateStudio({ templates, onChanged }) {
     if (form.rsvpDeadline && form.eventDate && form.rsvpDeadline > form.eventDate) {
       next.rsvpDeadline = 'The RSVP deadline must be on or before the event date.';
     }
-    if (!editing && !file) next.file = 'Upload a background image or GIF.';
+    if (form.cardWidth || form.cardHeight) {
+      if (!Number.isInteger(Number(form.cardWidth)) || form.cardWidth < 500 || form.cardWidth > 2500) {
+        next.cardWidth = 'Enter a width from 500 to 2500 pixels.';
+      }
+      if (!Number.isInteger(Number(form.cardHeight)) || form.cardHeight < 600 || form.cardHeight > 2500) {
+        next.cardHeight = 'Enter a height from 600 to 2500 pixels.';
+      }
+    }
     return next;
   };
 
@@ -128,14 +167,13 @@ export default function TemplateStudio({ templates, onChanged }) {
     setBusy(true);
     setServerError('');
     try {
-      const payload = { ...form, rsvpDeadline: form.rsvpDeadline };
+      const payload = { ...form, cardWidth: form.cardWidth || undefined, cardHeight: form.cardHeight || undefined };
       if (editing) {
-        const res = await hostApi.updateTemplate(editing._id, payload, file);
-        toast.success(
-          res.cardsRefreshed > 0 ? `Template saved. ${res.cardsRefreshed} family card(s) updated.` : 'Template saved.'
-        );
+        await hostApi.updateTemplate(editing._id, payload, file);
+        toast.success('Template saved.');
       } else {
-        await hostApi.createTemplate(payload, file);
+        const background = file || await makeBlankBackground(form.cardWidth, form.cardHeight, form.themeColors.primary);
+        await hostApi.createTemplate(payload, background);
         toast.success('Template created. You can now create family cards with it.');
       }
       startNew();
@@ -166,6 +204,7 @@ export default function TemplateStudio({ templates, onChanged }) {
   };
 
   const err = (field) => errors[field];
+  const selectedSize = CARD_SIZES.findIndex(({ width, height }) => width === Number(form.cardWidth) && height === Number(form.cardHeight));
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)]">
@@ -197,8 +236,14 @@ export default function TemplateStudio({ templates, onChanged }) {
           <FormField id="eventDate" label="Event date" error={err('eventDate')}>
             <input id="eventDate" type="date" className="input" value={form.eventDate} onChange={set('eventDate')} />
           </FormField>
+          <FormField id="eventTime" label="Event time (optional)" error={err('eventTime')}>
+            <input id="eventTime" type="time" className="input" value={form.eventTime} onChange={set('eventTime')} />
+          </FormField>
           <FormField id="venue" label="Venue" error={err('venue')} className="sm:col-span-2">
             <input id="venue" className="input" value={form.venue} onChange={set('venue')} maxLength={160} />
+          </FormField>
+          <FormField id="mapUrl" label="Map link (optional)" error={err('mapUrl')} className="sm:col-span-2">
+            <input id="mapUrl" type="url" className="input" value={form.mapUrl} onChange={set('mapUrl')} maxLength={500} />
           </FormField>
           <FormField id="rsvpDeadline" label="RSVP deadline (optional)" error={err('rsvpDeadline')} hint="After this day, families can no longer change their RSVP.">
             <input id="rsvpDeadline" type="date" className="input" value={form.rsvpDeadline} onChange={set('rsvpDeadline')} />
@@ -209,6 +254,26 @@ export default function TemplateStudio({ templates, onChanged }) {
             </select>
           </FormField>
         </div>
+
+        <FormField id="cardSize" label="Card size">
+          <select id="cardSize" className="input" value={customSize || selectedSize < 0 ? 'custom' : selectedSize} onChange={(event) => {
+            const size = CARD_SIZES[event.target.value];
+            setCustomSize(!size);
+            if (!size) return;
+            setForm((value) => ({ ...value, cardWidth: size.width, cardHeight: size.height }));
+          }}>
+            {CARD_SIZES.map(({ label }, index) => <option key={label} value={index}>{label}</option>)}
+            <option value="custom">Custom</option>
+          </select>
+        </FormField>
+        {(customSize || selectedSize < 0) && <div className="grid gap-4 sm:grid-cols-2">
+          <FormField id="cardWidth" label="Width (pixels)" error={err('cardWidth')}>
+            <input id="cardWidth" type="number" min={500} max={2500} className="input" value={form.cardWidth} onChange={set('cardWidth')} />
+          </FormField>
+          <FormField id="cardHeight" label="Height (pixels)" error={err('cardHeight')}>
+            <input id="cardHeight" type="number" min={600} max={2500} className="input" value={form.cardHeight} onChange={set('cardHeight')} />
+          </FormField>
+        </div>}
 
         <fieldset>
           <legend className="label">Theme colors</legend>
@@ -224,7 +289,7 @@ export default function TemplateStudio({ templates, onChanged }) {
 
         <FormField
           id="baseImage"
-          label={editing ? 'Replace background (optional)' : 'Background image or GIF'}
+          label={editing ? 'Replace background (optional)' : 'Background image or GIF (optional)'}
           error={err('file')}
           hint="GIF, PNG, JPG or WebP, up to 5 MB. Use at least 1000 px wide, with empty space for the text."
         >

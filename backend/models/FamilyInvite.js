@@ -33,6 +33,7 @@ const familyInviteSchema = new mongoose.Schema(
       default: () => crypto.randomBytes(24).toString('hex'),
     },
     gifUrl: { type: String, default: '' },
+    cardPublicId: { type: String, default: '' },
     // Hash of the inputs used to build gifUrl, so the card is regenerated only
     // when the head name or the template (or its look) actually changed.
     cardFingerprint: { type: String, default: '' },
@@ -50,7 +51,7 @@ const familyInviteSchema = new mongoose.Schema(
     isLocked: { type: Boolean, default: false },
     respondedAt: { type: Date },
   },
-  { timestamps: true }
+  { timestamps: true, optimisticConcurrency: true }
 );
 
 // Host dashboard list (paginated, newest first); "host" is the prefix so this

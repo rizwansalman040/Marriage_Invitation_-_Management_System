@@ -34,7 +34,7 @@ export default function Landing() {
     <div>
       <section className="bg-maroon-700 text-ivory-50">
         <div className="mx-auto max-w-4xl px-4 py-16 text-center sm:py-24">
-          <p className="mb-3 text-sm font-medium uppercase tracking-widest text-gold-300">Shaadi invitation manager</p>
+          <p className="mb-3 text-sm font-medium uppercase tracking-widest text-gold-300">Wedding invitation manager</p>
           <h1 className="!text-ivory-50 text-4xl leading-tight sm:text-5xl">
             Personal invitations for every family. One clear guest count.
           </h1>

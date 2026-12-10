@@ -69,13 +69,13 @@ const loginRules = [
 
 const adminListHostsRules = [
   ...paginationRules,
-  query('status').optional().isIn(User.STATUSES).withMessage('status must be pending, approved or blocked.'),
+  query('status').optional().isIn([...User.STATUSES, 'deleted']).withMessage('Invalid host status filter.'),
   searchRule,
 ];
 
 const adminHostStatusRules = [
   idParam('id'),
-  body('status').isIn(User.STATUSES).withMessage('status must be pending, approved or blocked.'),
+  body('status').isIn(User.STATUSES).withMessage('Invalid host status.'),
 ];
 
 const adminHostIdRules = [idParam('id')];
@@ -111,6 +111,11 @@ function templateRules(partial) {
     text('groomName', 'Groom name', 60),
     text('eventTitle', 'Event title', 60),
     text('venue', 'Venue', 160),
+    body('eventTime').optional({ values: 'falsy' }).isString().bail().matches(/^(?:[01]\d|2[0-3]):[0-5]\d$/),
+    body('mapUrl').optional({ values: 'falsy' }).isString().bail().isLength({ max: 500 }).bail()
+      .isURL({ protocols: ['https'], require_protocol: true, disallow_auth: true }).withMessage('Enter an HTTPS map link.'),
+    body('cardWidth').optional().isInt({ min: 500, max: 2500 }).toInt(),
+    body('cardHeight').optional().isInt({ min: 600, max: 2500 }).toInt(),
     requiredOrOptional('eventDate', 'Event date', partial)
       .isISO8601().withMessage('Event date must be a valid date.').toDate(),
     body('rsvpDeadline')
@@ -196,6 +201,8 @@ const isDetailed = (value, { req }) => req.body.rsvpStatus !== 'declined' && req
 
 const rsvpRules = [
   ...tokenRules,
+  body('familyHeadName').optional().isString().bail().customSanitizer(cleanText)
+    .isLength({ min: 2, max: 120 }).withMessage('Family head name must be 2 to 120 characters.'),
   body('rsvpStatus').optional().isIn(['confirmed', 'declined'])
     .withMessage('rsvpStatus must be confirmed or declined.'),
   body('headcountOnly').optional().isBoolean().withMessage('headcountOnly must be true or false.').toBoolean(),
@@ -208,6 +215,7 @@ const rsvpRules = [
   body('members').if(isDetailed).optional()
     .isArray({ max: FamilyInvite.MAX_MEMBERS })
     .withMessage(`You can add at most ${FamilyInvite.MAX_MEMBERS} family members.`),
+  body('members.*').if(isDetailed).isObject().withMessage('Each family member must have a name and relationship.'),
   body('members.*.name').if(isDetailed)
     .isString().withMessage('Each member needs a name.').bail()
     .customSanitizer(cleanText)
@@ -221,6 +229,7 @@ const rsvpRules = [
 ];
 
 module.exports = {
+  paginationRules,
   registerRules,
   loginRules,
   adminListHostsRules,

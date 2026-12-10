@@ -7,7 +7,8 @@ const asyncHandler = require('../utils/asyncHandler');
 const { parsePagination, pageMeta } = require('../utils/pagination');
 const { escapeRegex } = require('../utils/sanitize');
 const { toInviteDTO } = require('../utils/serializers');
-const { buildCardUrl, computeFingerprint, ensureCard } = require('../services/cardService');
+const { ensureCard } = require('../services/cardService');
+const { deleteAsset } = require('../services/uploadService');
 
 const TEMPLATE_SUMMARY = 'eventTitle brideName groomName eventDate rsvpDeadline';
 
@@ -22,6 +23,17 @@ async function loadOwnTemplate(templateId, hostId) {
   const template = await Template.findOne({ _id: templateId, host: hostId }).lean();
   if (!template) throw new AppError('Template not found.', 404, { code: 'NOT_FOUND' });
   return template;
+}
+
+async function saveUpdatedCard(invite, previousCardId) {
+  const newCardId = invite.cardPublicId;
+  try {
+    await invite.save();
+  } catch (error) {
+    if (newCardId !== previousCardId) await deleteAsset(newCardId);
+    throw error;
+  }
+  if (newCardId !== previousCardId) await deleteAsset(previousCardId);
 }
 
 /**
@@ -85,14 +97,19 @@ const createInvite = asyncHandler(async (req, res) => {
   const { familyHeadName, templateId, phone } = req.body;
   const template = await loadOwnTemplate(templateId, req.user.id);
 
-  const invite = await FamilyInvite.create({
+  const invite = new FamilyInvite({
     host: req.user.id,
     template: template._id,
     familyHeadName,
     phone: phone || '',
-    gifUrl: buildCardUrl(template, familyHeadName),
-    cardFingerprint: computeFingerprint(template, familyHeadName),
   });
+  await ensureCard(invite, template);
+  try {
+    await invite.save();
+  } catch (error) {
+    await deleteAsset(invite.cardPublicId);
+    throw error;
+  }
 
   const dto = toInviteDTO({ ...invite.toObject(), template });
   res.status(201).json({ success: true, invite: dto });
@@ -109,14 +126,17 @@ const updateInvite = asyncHandler(async (req, res) => {
   if (!invite) throw new AppError('Family invitation not found.', 404, { code: 'NOT_FOUND' });
 
   const { familyHeadName, templateId, phone } = req.body;
+  const previousCardId = invite.cardPublicId;
   if (familyHeadName !== undefined) invite.familyHeadName = familyHeadName;
   if (phone !== undefined) invite.phone = phone || '';
 
   const template = await loadOwnTemplate(templateId || invite.template, req.user.id);
   if (templateId) invite.template = template._id;
 
-  const cardRegenerated = ensureCard(invite, template);
-  await invite.save();
+  const cardRegenerated = familyHeadName !== undefined || templateId !== undefined
+    ? await ensureCard(invite, template)
+    : false;
+  await saveUpdatedCard(invite, previousCardId);
 
   res.json({ success: true, invite: toInviteDTO({ ...invite.toObject(), template }), cardRegenerated });
 });
@@ -126,8 +146,10 @@ const updateInvite = asyncHandler(async (req, res) => {
  * Output: 200 { success, message }; 404 when it is not theirs.
  */
 const deleteInvite = asyncHandler(async (req, res) => {
-  const result = await FamilyInvite.deleteOne({ _id: req.params.id, host: req.user.id });
-  if (result.deletedCount === 0) throw new AppError('Family invitation not found.', 404, { code: 'NOT_FOUND' });
+  const invite = await FamilyInvite.findOneAndDelete({ _id: req.params.id, host: req.user.id })
+    .select('cardPublicId').lean();
+  if (!invite) throw new AppError('Family invitation not found.', 404, { code: 'NOT_FOUND' });
+  await deleteAsset(invite.cardPublicId);
   res.json({ success: true, message: 'Family invitation deleted.' });
 });
 
@@ -141,8 +163,9 @@ const regenerateCard = asyncHandler(async (req, res) => {
   if (!invite) throw new AppError('Family invitation not found.', 404, { code: 'NOT_FOUND' });
 
   const template = await loadOwnTemplate(invite.template, req.user.id);
-  ensureCard(invite, template, { force: true });
-  await invite.save();
+  const previousCardId = invite.cardPublicId;
+  await ensureCard(invite, template, { force: true });
+  await saveUpdatedCard(invite, previousCardId);
 
   res.json({ success: true, invite: toInviteDTO({ ...invite.toObject(), template }) });
 });

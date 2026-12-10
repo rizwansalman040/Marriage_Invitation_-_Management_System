@@ -13,6 +13,10 @@ export const adminApi = {
   listHosts: (params) => data(api.get('/admin/hosts', { params })),
   setHostStatus: (id, status) => data(api.patch(`/admin/hosts/${id}/status`, { status })),
   deleteHost: (id) => data(api.delete(`/admin/hosts/${id}`)),
+  permanentlyDeleteHost: (id) => data(api.delete(`/admin/hosts/${id}/permanent`)),
+  getSummary: () => data(api.get('/admin/dashboard')),
+  listInvitations: (params) => data(api.get('/admin/invitations', { params })),
+  removeInvitation: (id) => data(api.delete(`/admin/invitations/${id}`)),
 };
 
 /**
@@ -21,7 +25,7 @@ export const adminApi = {
  */
 export function buildTemplateFormData(values, file) {
   const form = new FormData();
-  ['brideName', 'groomName', 'eventTitle', 'venue', 'eventDate', 'fontStyle', 'rsvpDeadline'].forEach((key) => {
+  ['brideName', 'groomName', 'eventTitle', 'venue', 'eventDate', 'fontStyle', 'rsvpDeadline', 'eventTime', 'mapUrl', 'cardWidth', 'cardHeight'].forEach((key) => {
     if (values[key] !== undefined && values[key] !== null) form.append(key, values[key]);
   });
   Object.entries(values.themeColors || {}).forEach(([key, value]) => {

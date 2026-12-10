@@ -10,6 +10,7 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
+    "test": "node test/cardService.test.js",
     "seed": "node seed.js"
   },
   "dependencies": {

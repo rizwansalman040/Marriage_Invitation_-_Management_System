@@ -49,6 +49,7 @@ export default function PublicInvite() {
   const { inviteToken } = useParams();
   const [state, setState] = useState({ status: 'loading', invite: null, event: null, error: '' });
   const [mode, setMode] = useState('detailed');
+  const [familyHeadName, setFamilyHeadName] = useState('');
   const [rows, setRows] = useState([]);
   const [total, setTotal] = useState(2);
   const [errors, setErrors] = useState({});
@@ -74,12 +75,17 @@ export default function PublicInvite() {
 
   useEffect(() => {
     let active = true;
+    setDone('');
+    setImageLoaded(false);
+    setErrors({});
+    setServerError('');
     setState({ status: 'loading', invite: null, event: null, error: '' });
     publicApi
       .getInvite(inviteToken)
       .then((res) => {
         if (!active) return;
         hydrate(res.invite.rsvp);
+        setFamilyHeadName(res.invite.familyHeadName);
         setState({ status: 'ready', invite: res.invite, event: res.event, error: '' });
       })
       .catch((err) => {
@@ -135,6 +141,7 @@ export default function PublicInvite() {
     e.preventDefault();
     setServerError('');
     const next = {};
+    if (familyHeadName.trim().length < 2) next.familyHeadName = 'Enter at least two characters.';
     let payload;
 
     if (mode === 'declined') {
@@ -157,8 +164,8 @@ export default function PublicInvite() {
 
     setBusy(true);
     try {
-      const res = await publicApi.submitRsvp(inviteToken, payload);
-      setState((s) => ({ ...s, invite: { ...s.invite, rsvp: res.rsvp } }));
+      const res = await publicApi.submitRsvp(inviteToken, { ...payload, familyHeadName: familyHeadName.trim() });
+      setState((s) => ({ ...s, invite: { ...s.invite, familyHeadName: res.familyHeadName, rsvp: res.rsvp } }));
       setDone(res.message);
       window.setTimeout(() => headingRef.current && headingRef.current.focus(), 50);
     } catch (err) {
@@ -207,11 +214,13 @@ export default function PublicInvite() {
         <header className="py-6 text-center" style={font}>
           <p className="text-sm uppercase tracking-widest" style={{ color: colors.secondary }}>{event.eventTitle}</p>
           <h1 className="mt-1 text-3xl !text-stone-900" style={font}>{event.brideName} &amp; {event.groomName}</h1>
-          <p className="mt-3 text-base text-stone-700">{formatDate(event.eventDate)}</p>
+          <p className="mt-3 text-base text-stone-700">{formatDate(event.eventDate)}{event.eventTime && ` at ${event.eventTime}`}</p>
           <p className="text-base text-stone-700">{event.venue}</p>
+          {event.mapUrl && <a className="mt-2 inline-block underline" href={event.mapUrl} target="_blank" rel="noreferrer">View venue map</a>}
           <div className="mx-auto mt-4 h-px w-24" style={{ backgroundColor: colors.accent }} />
         </header>
 
+        {invite.canEdit && <a className="btn btn-primary w-full" href="#rsvp-heading">Confirm your family</a>}
         <section className="card p-5" aria-labelledby="rsvp-heading">
           <h2 id="rsvp-heading" ref={headingRef} tabIndex={-1} className="text-2xl !text-stone-900 outline-none">
             Dear {invite.familyHeadName}
@@ -240,6 +249,12 @@ export default function PublicInvite() {
             </div>
           ) : (
             <form onSubmit={submit} noValidate className="mt-3 space-y-5">
+              <div>
+                <label htmlFor="guest-head-name" className="label">Family head name</label>
+                <input id="guest-head-name" className="input" value={familyHeadName} maxLength={120}
+                  aria-invalid={Boolean(errors.familyHeadName)} onChange={(event) => setFamilyHeadName(event.target.value)} />
+                {errors.familyHeadName && <p role="alert" className="mt-1 text-sm text-red-700">{errors.familyHeadName}</p>}
+              </div>
               <p className="text-sm text-stone-600">
                 Please let us know who will be joining.
                 {event.rsvpDeadline && <> Kindly reply by {formatDate(event.rsvpDeadline)}.</>}

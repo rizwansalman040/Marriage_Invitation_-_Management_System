@@ -55,7 +55,7 @@ async function authenticate(req, res, next) {
       throw new AppError('Invalid session. Please log in again.', 401, { code: 'UNAUTHENTICATED' });
     }
 
-    const user = await User.findById(payload.sub).select('role status').lean();
+    const user = await User.findOne({ _id: payload.sub, deletedAt: null }).select('role status').lean();
     if (!user) {
       clearAuthCookie(res);
       throw new AppError('This account no longer exists.', 401, { code: 'UNAUTHENTICATED' });

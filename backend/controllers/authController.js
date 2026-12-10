@@ -27,9 +27,7 @@ async function spendComparisonTime(password) {
 /**
  * POST /api/auth/register - creates a HOST account.
  * Input: { name, email, password }.
- * Output: 201 { success, message, user, pendingApproval?, token? }. The host is
- * approved immediately (and logged in) when AUTO_APPROVE_HOSTS=true; otherwise
- * the account is "pending" and nothing is logged in. Admins cannot be created here.
+ * Output: 201 { success, message, user, pendingApproval }. Hosts start pending.
  */
 const register = asyncHandler(async (req, res) => {
   const { name, email, password } = req.body;
@@ -38,31 +36,19 @@ const register = asyncHandler(async (req, res) => {
     throw new AppError('An account with this email already exists.', 409, { code: 'EMAIL_TAKEN' });
   }
 
-  const status = env.AUTO_APPROVE_HOSTS ? 'approved' : 'pending';
   const user = await User.create({
     name,
     email,
     passwordHash: await User.hashPassword(password),
     role: 'host',
-    status,
+    status: 'pending',
   });
 
-  if (status === 'pending') {
-    return res.status(201).json({
-      success: true,
-      pendingApproval: true,
-      message: 'Account created. An administrator must approve it before you can log in.',
-      user: toUserDTO(user),
-    });
-  }
-
-  const token = signToken(user._id);
-  setAuthCookie(res, token);
   return res.status(201).json({
     success: true,
-    message: 'Account created. Welcome!',
+    pendingApproval: true,
+    message: 'Account created. An administrator must approve it before you can log in.',
     user: toUserDTO(user),
-    ...(env.ENABLE_BEARER_FALLBACK ? { token } : {}),
   });
 });
 
@@ -77,7 +63,7 @@ const register = asyncHandler(async (req, res) => {
 const login = asyncHandler(async (req, res) => {
   const { email, password } = req.body;
 
-  const user = await User.findOne({ email }).select('+passwordHash name email role status createdAt');
+  const user = await User.findOne({ email, deletedAt: null }).select('+passwordHash name email role status createdAt');
   const passwordOk = user ? await user.verifyPassword(password) : false;
   if (!user) await spendComparisonTime(password);
   if (!passwordOk) throw new AppError('Invalid email or password.', 401, { code: 'BAD_CREDENTIALS' });
@@ -86,6 +72,9 @@ const login = asyncHandler(async (req, res) => {
     throw new AppError('Your account has been blocked. Please contact the administrator.', 403, {
       code: 'ACCOUNT_BLOCKED',
     });
+  }
+  if (user.status === 'rejected') {
+    throw new AppError('Your host registration was rejected.', 403, { code: 'ACCOUNT_REJECTED' });
   }
   if (user.status !== 'approved') {
     throw new AppError('Your account is awaiting administrator approval.', 403, { code: 'ACCOUNT_PENDING' });

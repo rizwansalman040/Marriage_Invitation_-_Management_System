@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { hostApi } from '../../api/endpoints';
 import { normalizeError } from '../../api/axios';
 import { useToast } from '../../context/ToastContext';
-import { copyText, inviteMessage, relationLabel, whatsappUrl } from '../../lib/format';
+import { copyText, relationLabel } from '../../lib/format';
+import CardActions from './CardActions';
 import StatusBadge from '../ui/StatusBadge';
 import Spinner from '../ui/Spinner';
 
@@ -133,7 +134,7 @@ export default function FamilyCard({ invite, onChange, onDelete }) {
                 </div>
               </div>
               <div className="flex flex-wrap gap-2">
-                <a className="btn btn-emerald btn-sm" href={whatsappUrl(inviteMessage(invite))} target="_blank" rel="noopener noreferrer">Share on WhatsApp</a>
+                <CardActions invite={invite} />
                 <a className="btn btn-outline btn-sm" href={invite.inviteLink} target="_blank" rel="noopener noreferrer">Open as guest</a>
                 <button type="button" className="btn btn-outline btn-sm" onClick={regenerate} disabled={busy === 'card'}>
                   {busy === 'card' && <Spinner />}Regenerate card

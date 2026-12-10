@@ -7,9 +7,8 @@ const asyncHandler = require('../utils/asyncHandler');
 const { parsePagination, pageMeta } = require('../utils/pagination');
 const { toTemplateDTO } = require('../utils/serializers');
 const { uploadBaseImage, deleteAsset } = require('../services/uploadService');
-const { refreshCardsForTemplate } = require('../services/cardService');
 
-const SIMPLE_FIELDS = ['brideName', 'groomName', 'eventTitle', 'venue', 'eventDate', 'fontStyle'];
+const SIMPLE_FIELDS = ['brideName', 'groomName', 'eventTitle', 'venue', 'eventDate', 'fontStyle', 'eventTime', 'mapUrl', 'cardWidth', 'cardHeight'];
 const COLOR_KEYS = ['primary', 'secondary', 'accent', 'text', 'background'];
 
 /**
@@ -91,9 +90,8 @@ const createTemplate = asyncHandler(async (req, res) => {
 
 /**
  * PUT /api/host/templates/:id - edits a template (any subset of fields; send a new
- * "baseImage" file to replace the image). Cached cards of the invites using this
- * template are refreshed when its look changed.
- * Output: 200 { success, template, cardsRefreshed }; 404 when it is not theirs.
+ * "baseImage" file to replace the image).
+ * Output: 200 { success, template }; 404 when it is not theirs.
  */
 const updateTemplate = asyncHandler(async (req, res) => {
   const template = await Template.findOne({ _id: req.params.id, host: req.user.id });
@@ -119,10 +117,10 @@ const updateTemplate = asyncHandler(async (req, res) => {
     if (uploaded) await deleteAsset(uploaded.publicId);
     throw err;
   }
-  if (previousPublicId) await deleteAsset(previousPublicId);
-
-  const cardsRefreshed = await refreshCardsForTemplate(template.toObject());
-  res.json({ success: true, template: toTemplateDTO(template), cardsRefreshed });
+  if (previousPublicId && !await FamilyInvite.exists({ template: template._id, cardPublicId: { $in: [null, ''] } })) {
+    await deleteAsset(previousPublicId);
+  }
+  res.json({ success: true, template: toTemplateDTO(template) });
 });
 
 /**

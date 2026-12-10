@@ -1,21 +1,12 @@
 'use strict';
 
-/**
- * Builds the personalized GIF/image shaadi card for one family head.
- *
- * No image is rendered on our server. Instead we construct a Cloudinary URL that
- * takes the template's base asset and adds text overlays (event title, couple,
- * family head, date, venue) as URL transformations. Cloudinary renders it on
- * first request and caches it on its CDN; GIF animation is preserved.
- *
- * The URL is cached in FamilyInvite.gifUrl and rebuilt only when the fingerprint
- * of its inputs changes (head name, template, or the template's look).
- */
-
 const crypto = require('crypto');
+const cloudinary = require('../config/cloudinary');
+const AppError = require('../utils/AppError');
+const { buildInviteLink } = require('../utils/serializers');
 
 // Bump when the layout below changes so every card is rebuilt once.
-const LAYOUT_VERSION = 'v1';
+const LAYOUT_VERSION = 'v2';
 const CARD_WIDTH = 1000; // base is limited to this width (never upscaled)
 const TEXT_WIDTH = 880; // overlay text wraps inside this width
 const DEFAULT_COLORS = {
@@ -40,8 +31,8 @@ const LAYOUT = Object.freeze({
   title: { gravity: 'north', y: 70, size: 58, bold: true },
   couple: { gravity: 'north', y: 155, size: 74, bold: false },
   guest: { gravity: 'center', y: 30, size: 50, bold: false },
-  date: { gravity: 'south', y: 130, size: 42, bold: false },
-  venue: { gravity: 'south', y: 60, size: 34, bold: false },
+  date: { gravity: 'south', y: 180, size: 42, bold: false },
+  venue: { gravity: 'south', y: 115, size: 34, bold: false },
 });
 
 /**
@@ -127,12 +118,12 @@ function formatEventDate(value) {
  * @param {{text: string, family: string, styles: string[], size: number, color: string, gravity: string, y: number}} o
  * @returns {string|null} The URL segment, or null when the text is empty.
  */
-function textLayer({ text, family, styles, size, color, gravity, y }) {
-  const clean = sanitizeOverlayText(text);
+function textLayer({ text, family, styles, size, color, gravity, y, maxLength, width = TEXT_WIDTH }) {
+  const clean = sanitizeOverlayText(text, maxLength);
   if (!clean) return null;
   const font = [family, size, ...styles].join('_');
   return (
-    `l_text:${font}:${encodeOverlayText(clean)},co_rgb:${color},w_${TEXT_WIDTH},c_fit` +
+    `l_text:${font}:${encodeOverlayText(clean)},co_rgb:${color},w_${width},c_fit` +
     `/fl_layer_apply,g_${gravity},y_${y}`
   );
 }
@@ -157,6 +148,9 @@ function computeFingerprint(template, familyHeadName) {
     t.eventTitle || '',
     eventDate && !Number.isNaN(eventDate.getTime()) ? eventDate.toISOString() : '',
     t.venue || '',
+    t.eventTime || '',
+    t.cardWidth,
+    t.cardHeight,
     t.fontStyle || 'classic',
     normalizeColors(t.themeColors),
     sanitizeOverlayText(familyHeadName),
@@ -172,7 +166,7 @@ function computeFingerprint(template, familyHeadName) {
  * @param {string} familyHeadName - E.g. "Mr. & Mrs. Tariq Mahmood & Family".
  * @returns {string} The final image/GIF URL (f_auto, q_auto, width-limited).
  */
-function buildCardUrl(template, familyHeadName) {
+function buildCardUrl(template, familyHeadName, inviteLink) {
   const base = String(template.baseAssetUrl || '');
   const marker = '/image/upload/';
   const index = base.indexOf(marker);
@@ -183,6 +177,9 @@ function buildCardUrl(template, familyHeadName) {
 
   const colors = normalizeColors(template.themeColors);
   const font = FONT_MAP[template.fontStyle] || FONT_MAP.classic;
+  const sized = template.cardWidth && template.cardHeight;
+  const scale = sized ? Math.min(template.cardWidth / 1000, template.cardHeight / 950) : 1;
+  const textWidth = sized ? Math.floor(template.cardWidth * 0.88) : TEXT_WIDTH;
   const withBold = (isBold) =>
     isBold && !font.styles.includes('bold') ? [...font.styles, 'bold'] : font.styles;
 
@@ -190,25 +187,30 @@ function buildCardUrl(template, familyHeadName) {
     text,
     family: font.family,
     styles: withBold(LAYOUT[key].bold),
-    size: LAYOUT[key].size,
+    size: Math.round(LAYOUT[key].size * scale),
     color,
     gravity: LAYOUT[key].gravity,
-    y: LAYOUT[key].y,
+    y: Math.round(LAYOUT[key].y * scale),
+    width: textWidth,
   });
 
   const layers = [
     textLayer(spec('title', template.eventTitle, colors.accent)),
     textLayer(spec('couple', `${template.brideName} & ${template.groomName}`, colors.text)),
     textLayer(spec('guest', familyHeadName, colors.accent)),
-    textLayer(spec('date', formatEventDate(template.eventDate), colors.text)),
+    textLayer(spec('date', [formatEventDate(template.eventDate), template.eventTime].filter(Boolean).join(' at '), colors.text)),
     textLayer(spec('venue', template.venue, colors.text)),
   ].filter(Boolean);
 
   const chain = [
-    `c_limit,w_${CARD_WIDTH}`,
+    sized ? `c_fill,w_${template.cardWidth},h_${template.cardHeight}` : `c_limit,w_${CARD_WIDTH}`,
     'e_brightness:-20', // slightly darkens the base so light text stays readable
     ...layers,
-    'f_auto,q_auto',
+    ...(inviteLink ? [
+      textLayer({ text: 'Open this link to confirm your family', family: 'Arial', styles: ['bold'], size: Math.round(27 * scale), color: colors.text, gravity: 'south', y: Math.round(62 * scale), width: textWidth }),
+      textLayer({ text: inviteLink, family: 'Arial', styles: [], size: Math.round(19 * scale), color: colors.text, gravity: 'south', y: Math.round(24 * scale), width: textWidth, maxLength: 512 }),
+    ] : []),
+    'f_gif',
   ].join('/');
 
   return `${prefix}${chain}/${rest}`;
@@ -222,55 +224,35 @@ function buildCardUrl(template, familyHeadName) {
  * @param {{familyHeadName: string, gifUrl?: string, cardFingerprint?: string}} invite
  * @param {object} template
  * @param {{force?: boolean}} [opts]
- * @returns {boolean} True when gifUrl/cardFingerprint were updated.
+ * @returns {Promise<boolean>} True when gifUrl/cardFingerprint were updated.
  */
-function ensureCard(invite, template, { force = false } = {}) {
+async function ensureCard(invite, template, { force = false } = {}) {
   const fingerprint = computeFingerprint(template, invite.familyHeadName);
-  if (!force && invite.gifUrl && invite.cardFingerprint === fingerprint) return false;
-  invite.gifUrl = buildCardUrl(template, invite.familyHeadName);
+  if (!force && invite.cardPublicId && invite.gifUrl && invite.cardFingerprint === fingerprint) return false;
+  const source = buildCardUrl(template, invite.familyHeadName, buildInviteLink(invite.inviteToken));
+  if (!source || source === template.baseAssetUrl) {
+    throw new AppError('Upload a Cloudinary background before generating this card.', 400, { code: 'CARD_BACKGROUND_REQUIRED' });
+  }
+  try {
+    const card = await cloudinary.uploader.upload(source, {
+      public_id: `wedding-invitations/cards/${invite.host}/${invite._id}-${crypto.randomUUID()}`,
+      resource_type: 'image',
+      format: 'gif',
+      overwrite: false,
+    });
+    invite.gifUrl = card.secure_url;
+    invite.cardPublicId = card.public_id;
+  } catch {
+    throw new AppError('The invitation card could not be generated. Please try again.', 502, { code: 'CARD_RENDER_FAILED' });
+  }
   invite.cardFingerprint = fingerprint;
   return true;
-}
-
-/**
- * After a template is edited, refreshes the cached card of every invite that
- * uses it (only those whose fingerprint actually changed).
- *
- * @param {object} template - Lean template object (needs _id and host).
- * @returns {Promise<number>} How many invites were updated.
- */
-async function refreshCardsForTemplate(template) {
-  // Required lazily to avoid a circular import at load time.
-  // eslint-disable-next-line global-require
-  const FamilyInvite = require('../models/FamilyInvite');
-  const invites = await FamilyInvite.find({ template: template._id, host: template.host })
-    .select('familyHeadName cardFingerprint')
-    .lean();
-
-  const operations = [];
-  invites.forEach((invite) => {
-    const fingerprint = computeFingerprint(template, invite.familyHeadName);
-    if (invite.cardFingerprint !== fingerprint) {
-      operations.push({
-        updateOne: {
-          filter: { _id: invite._id },
-          update: {
-            $set: { gifUrl: buildCardUrl(template, invite.familyHeadName), cardFingerprint: fingerprint },
-          },
-        },
-      });
-    }
-  });
-
-  if (operations.length > 0) await FamilyInvite.bulkWrite(operations, { ordered: false });
-  return operations.length;
 }
 
 module.exports = {
   buildCardUrl,
   computeFingerprint,
   ensureCard,
-  refreshCardsForTemplate,
   sanitizeOverlayText,
   encodeOverlayText,
 };

@@ -46,6 +46,10 @@ const templateSchema = new mongoose.Schema(
     eventTitle: { type: String, required: [true, 'Event title is required.'], trim: true, maxlength: 60 },
     eventDate: { type: Date, required: [true, 'Event date is required.'] },
     venue: { type: String, required: [true, 'Venue is required.'], trim: true, maxlength: 160 },
+    eventTime: { type: String, default: '', match: /^(?:[01]\d|2[0-3]):[0-5]\d$|^$/ },
+    mapUrl: { type: String, default: '', maxlength: 500, match: /^https:\/\/|^$/i },
+    cardWidth: { type: Number, min: 500, max: 2500 },
+    cardHeight: { type: Number, min: 600, max: 2500 },
     themeColors: {
       _id: false,
       primary: colorField('#7a1f2b'), // royal maroon
@@ -68,7 +72,8 @@ const templateSchema = new mongoose.Schema(
 templateSchema.index({ host: 1, createdAt: -1 });
 
 templateSchema.pre('validate', function checkDeadline(next) {
-  if (this.rsvpDeadline && this.eventDate && this.rsvpDeadline > this.eventDate) {
+  const date = (value) => value?.toISOString().slice(0, 10);
+  if (this.rsvpDeadline && this.eventDate && date(this.rsvpDeadline) > date(this.eventDate)) {
     this.invalidate('rsvpDeadline', 'RSVP deadline must be on or before the event date.');
   }
   next();

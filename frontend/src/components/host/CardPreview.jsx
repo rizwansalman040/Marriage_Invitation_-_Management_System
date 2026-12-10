@@ -21,7 +21,7 @@ export default function CardPreview({ values, imageUrl, familyName = 'Mr. & Mrs.
       className="relative w-full overflow-hidden rounded-xl border border-ivory-300"
       style={{
         containerType: 'inline-size',
-        aspectRatio: '4 / 3',
+        aspectRatio: values.cardWidth && values.cardHeight ? `${values.cardWidth} / ${values.cardHeight}` : '4 / 3',
         backgroundColor: colors.primary,
         backgroundImage: imageUrl ? `url("${imageUrl}")` : undefined,
         backgroundSize: 'cover',
@@ -34,8 +34,8 @@ export default function CardPreview({ values, imageUrl, familyName = 'Mr. & Mrs.
       {line({ top: '7cqw', fontSize: '5.8cqw', fontWeight: 700, color: colors.accent }, values.eventTitle || 'Event title')}
       {line({ top: '15.5cqw', fontSize: '7.4cqw', color: colors.text }, couple)}
       {line({ top: '50%', transform: 'translateY(-50%)', fontSize: '5cqw', color: colors.accent }, familyName)}
-      {line({ bottom: '13cqw', fontSize: '4.2cqw', color: colors.text }, formatDate(values.eventDate) || 'Event date')}
-      {line({ bottom: '6cqw', fontSize: '3.4cqw', color: colors.text }, values.venue || 'Venue')}
+      {line({ bottom: '18cqw', fontSize: '4.2cqw', color: colors.text }, [formatDate(values.eventDate), values.eventTime].filter(Boolean).join(' at ') || 'Event date')}
+      {line({ bottom: '11.5cqw', fontSize: '3.4cqw', color: colors.text }, values.venue || 'Venue')}
     </div>
   );
 }

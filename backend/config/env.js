@@ -174,7 +174,6 @@ if (COOKIE_DOMAIN && /^https?:\/\//i.test(COOKIE_DOMAIN)) {
 }
 const FRONTEND_PUBLIC_URL = readUrl('FRONTEND_PUBLIC_URL');
 
-const AUTO_APPROVE_HOSTS = readBool('AUTO_APPROVE_HOSTS', false);
 const ENABLE_BEARER_FALLBACK = readBool('ENABLE_BEARER_FALLBACK', false);
 const BCRYPT_ROUNDS = readInt('BCRYPT_ROUNDS', { defaultValue: 10, min: 8, max: 14 });
 const ALLOW_SEED = readBool('ALLOW_SEED', false);
@@ -193,9 +192,6 @@ if (isProd) {
   }
   if (CORS_ORIGINS.some((origin) => /localhost|127\.0\.0\.1/.test(origin))) {
     warnings.push('CORS_ORIGINS still contains a localhost origin. Remove it for production.');
-  }
-  if (AUTO_APPROVE_HOSTS) {
-    warnings.push('AUTO_APPROVE_HOSTS=true in production: anyone who registers becomes an approved host.');
   }
   if (!COOKIE_DOMAIN && !ENABLE_BEARER_FALLBACK) {
     warnings.push(
@@ -238,7 +234,6 @@ module.exports = Object.freeze({
   CORS_ORIGINS: Object.freeze(CORS_ORIGINS),
   COOKIE_DOMAIN,
   FRONTEND_PUBLIC_URL,
-  AUTO_APPROVE_HOSTS,
   ENABLE_BEARER_FALLBACK,
   BCRYPT_ROUNDS,
   ALLOW_SEED,

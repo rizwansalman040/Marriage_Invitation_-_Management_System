@@ -5,7 +5,7 @@ const bcrypt = require('bcryptjs');
 const env = require('../config/env');
 
 const ROLES = Object.freeze(['admin', 'host']);
-const STATUSES = Object.freeze(['pending', 'approved', 'blocked']);
+const STATUSES = Object.freeze(['pending', 'approved', 'blocked', 'rejected']);
 
 const userSchema = new mongoose.Schema(
   {
@@ -28,6 +28,7 @@ const userSchema = new mongoose.Schema(
     passwordHash: { type: String, required: true, select: false },
     role: { type: String, enum: ROLES, default: 'host', required: true },
     status: { type: String, enum: STATUSES, default: 'pending', required: true },
+    deletedAt: { type: Date, default: null },
   },
   {
     timestamps: true,
