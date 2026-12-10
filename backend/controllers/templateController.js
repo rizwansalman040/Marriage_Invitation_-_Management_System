@@ -7,6 +7,8 @@ const asyncHandler = require('../utils/asyncHandler');
 const { parsePagination, pageMeta } = require('../utils/pagination');
 const { toTemplateDTO } = require('../utils/serializers');
 const { uploadBaseImage, deleteAsset } = require('../services/uploadService');
+const { parseLayout } = require('../utils/cardLayout');
+const env = require('../config/env');
 
 const SIMPLE_FIELDS = ['brideName', 'groomName', 'eventTitle', 'venue', 'eventDate', 'fontStyle', 'eventTime', 'mapUrl', 'cardWidth', 'cardHeight'];
 const COLOR_KEYS = ['primary', 'secondary', 'accent', 'text', 'background'];
@@ -17,11 +19,18 @@ const COLOR_KEYS = ['primary', 'secondary', 'accent', 'text', 'background'];
  * @param {object} body - req.body after validation.
  * @returns {{fields: object, colors: object|null, hasDeadline: boolean, deadline: Date|undefined}}
  */
-function pickTemplateInput(body) {
+function pickTemplateInput(body, owner) {
   const fields = {};
   SIMPLE_FIELDS.forEach((key) => {
     if (body[key] !== undefined) fields[key] = body[key];
   });
+  if (body.layers !== undefined) {
+    try {
+      fields.layers = parseLayout(body.layers, owner, env.CLOUDINARY_CLOUD_NAME);
+    } catch (error) {
+      throw new AppError(error instanceof SyntaxError ? 'Invalid card layout JSON.' : error.message, 400, { code: 'INVALID_LAYOUT' });
+    }
+  }
 
   let colors = null;
   if (body.themeColors && typeof body.themeColors === 'object') {
@@ -69,7 +78,7 @@ const getTemplate = asyncHandler(async (req, res) => {
 const createTemplate = asyncHandler(async (req, res) => {
   if (!req.file) throw new AppError('Please choose a base image or GIF.', 400, { code: 'FILE_REQUIRED' });
 
-  const { fields, colors, hasDeadline, deadline } = pickTemplateInput(req.body);
+  const { fields, colors, hasDeadline, deadline } = pickTemplateInput(req.body, req.user.id);
   const asset = await uploadBaseImage(req.file, req.user.id);
 
   try {
@@ -97,7 +106,7 @@ const updateTemplate = asyncHandler(async (req, res) => {
   const template = await Template.findOne({ _id: req.params.id, host: req.user.id });
   if (!template) throw new AppError('Template not found.', 404, { code: 'NOT_FOUND' });
 
-  const { fields, colors, hasDeadline, deadline } = pickTemplateInput(req.body);
+  const { fields, colors, hasDeadline, deadline } = pickTemplateInput(req.body, req.user.id);
   template.set(fields);
   if (colors) Object.entries(colors).forEach(([key, value]) => template.set(`themeColors.${key}`, value));
   if (hasDeadline) template.set('rsvpDeadline', deadline);
@@ -147,4 +156,9 @@ const deleteTemplate = asyncHandler(async (req, res) => {
   res.json({ success: true, message: 'Template deleted.' });
 });
 
-module.exports = { listTemplates, getTemplate, createTemplate, updateTemplate, deleteTemplate };
+const uploadLayer = asyncHandler(async (req, res) => {
+  const { url } = await uploadBaseImage(req.file, req.user.id, { layer: true });
+  res.status(201).json({ success: true, url });
+});
+
+module.exports = { listTemplates, getTemplate, createTemplate, updateTemplate, deleteTemplate, uploadLayer };

@@ -1,5 +1,6 @@
 'use strict';
 
+const { randomUUID } = require('node:crypto');
 const cloudinary = require('../config/cloudinary');
 const AppError = require('../utils/AppError');
 
@@ -27,7 +28,7 @@ function detectImageType(buf) {
  * @returns {Promise<{url: string, publicId: string}>} HTTPS URL and Cloudinary public id.
  * @throws {AppError} 400 for a corrupt/unsupported file, 502 when Cloudinary fails.
  */
-async function uploadBaseImage(file, hostId) {
+async function uploadBaseImage(file, hostId, { layer = false } = {}) {
   if (!file || !detectImageType(file.buffer)) {
     throw new AppError('That file is not a valid GIF, PNG, JPG or WebP image.', 400, { code: 'BAD_FILE_TYPE' });
   }
@@ -36,7 +37,9 @@ async function uploadBaseImage(file, hostId) {
     const result = await new Promise((resolve, reject) => {
       const stream = cloudinary.uploader.upload_stream(
         {
-          folder: `wedding-invitations/templates/${hostId}`,
+          ...(layer
+            ? { public_id: `wedding-invitations/layer-media/${hostId}/${randomUUID()}` }
+            : { folder: `wedding-invitations/templates/${hostId}` }),
           resource_type: 'image',
           allowed_formats: ['gif', 'png', 'jpg', 'jpeg', 'webp'],
           unique_filename: true,

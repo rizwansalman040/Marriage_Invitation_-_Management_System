@@ -17,6 +17,11 @@ export const adminApi = {
   getSummary: () => data(api.get('/admin/dashboard')),
   listInvitations: (params) => data(api.get('/admin/invitations', { params })),
   removeInvitation: (id) => data(api.delete(`/admin/invitations/${id}`)),
+  listTemplates: (params) => data(api.get('/admin/templates', { params })),
+  createTemplate: (values, file) => data(api.post('/admin/templates', buildTemplateFormData(values, file))),
+  updateTemplate: (id, values, file) => data(api.put(`/admin/templates/${id}`, buildTemplateFormData(values, file))),
+  deleteTemplate: (id) => data(api.delete(`/admin/templates/${id}`)),
+  uploadLayer: (file) => data(api.post('/admin/layer-media', buildTemplateFormData({}, file))),
 };
 
 /**
@@ -32,6 +37,7 @@ export function buildTemplateFormData(values, file) {
     if (value) form.append(`themeColors[${key}]`, value);
   });
   if (file) form.append('baseImage', file);
+  if (values.layers !== undefined) form.append('layers', JSON.stringify(values.layers));
   return form;
 }
 
@@ -48,6 +54,7 @@ function saveBlob(blob, filename) {
 }
 
 export const hostApi = {
+  uploadLayer: (file) => data(api.post('/host/layer-media', buildTemplateFormData({}, file))),
   listTemplates: (params) => data(api.get('/host/templates', { params })),
   createTemplate: (values, file) => data(api.post('/host/templates', buildTemplateFormData(values, file))),
   updateTemplate: (id, values, file) => data(api.put(`/host/templates/${id}`, buildTemplateFormData(values, file))),

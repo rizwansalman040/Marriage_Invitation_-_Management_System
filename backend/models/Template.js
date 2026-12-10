@@ -50,6 +50,7 @@ const templateSchema = new mongoose.Schema(
     mapUrl: { type: String, default: '', maxlength: 500, match: /^https:\/\/|^$/i },
     cardWidth: { type: Number, min: 500, max: 2500 },
     cardHeight: { type: Number, min: 600, max: 2500 },
+    layers: { type: [mongoose.Schema.Types.Mixed], default: undefined },
     themeColors: {
       _id: false,
       primary: colorField('#7a1f2b'), // royal maroon

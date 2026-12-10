@@ -10,6 +10,7 @@ import Pagination from '../components/ui/Pagination';
 import EmptyState from '../components/ui/EmptyState';
 import { Skeleton } from '../components/ui/Skeleton';
 import InvitationModeration from '../components/admin/InvitationModeration';
+import TemplateStudio from '../components/host/TemplateStudio';
 
 const STATUS_FILTERS = [
   { value: '', label: 'All statuses' },
@@ -36,6 +37,25 @@ export default function AdminDashboard() {
   const [deleting, setDeleting] = useState(false);
   const [summary, setSummary] = useState(null);
   const [section, setSection] = useState('hosts');
+  const [templates, setTemplates] = useState([]);
+  const [templateError, setTemplateError] = useState('');
+  const [templatesLoading, setTemplatesLoading] = useState(false);
+  const loadTemplates = useCallback(async () => {
+    setTemplatesLoading(true);
+    setTemplateError('');
+    try {
+      const result = await adminApi.listTemplates({ limit: 50 });
+      setTemplates(result.templates);
+    } catch (error) {
+      setTemplateError(getErrorMessage(error));
+    } finally {
+      setTemplatesLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (section === 'templates') loadTemplates();
+  }, [section, loadTemplates]);
 
   // Wait until the admin stops typing before searching.
   useEffect(() => {
@@ -64,7 +84,7 @@ export default function AdminDashboard() {
   }, [page, q, status]);
 
   useEffect(() => {
-    load();
+    if (section === 'hosts') load();
   }, [load, section]);
 
   const changeStatus = async (host, next) => {
@@ -102,8 +122,18 @@ export default function AdminDashboard() {
           aria-current={section === 'hosts' ? 'page' : undefined} onClick={() => setSection('hosts')}>Hosts</button>
         <button type="button" className={`btn ${section === 'invitations' ? 'btn-primary' : 'btn-outline'}`}
           aria-current={section === 'invitations' ? 'page' : undefined} onClick={() => setSection('invitations')}>Invitations</button>
+        <button type="button" className={`btn ${section === 'templates' ? 'btn-primary' : 'btn-outline'}`}
+          aria-current={section === 'templates' ? 'page' : undefined} onClick={() => setSection('templates')}>Templates</button>
       </nav>
-      {section === 'invitations' ? <InvitationModeration /> : (
+      {section === 'templates' && (
+        <section>
+          {templateError && <p role="alert" className="mb-3 text-red-700">{templateError}</p>}
+          {templatesLoading && <p role="status" className="mb-3 text-sm">Loading templates…</p>}
+          <TemplateStudio templates={templates} onChanged={loadTemplates} templateApi={adminApi} />
+        </section>
+      )}
+      {section === 'invitations' && <InvitationModeration />}
+      {section === 'hosts' && (
       <section>
       <h1 className="text-3xl">Host administration</h1>
       <p className="mt-1 text-sm text-stone-600">

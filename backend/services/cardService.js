@@ -118,14 +118,36 @@ function formatEventDate(value) {
  * @param {{text: string, family: string, styles: string[], size: number, color: string, gravity: string, y: number}} o
  * @returns {string|null} The URL segment, or null when the text is empty.
  */
-function textLayer({ text, family, styles, size, color, gravity, y, maxLength, width = TEXT_WIDTH }) {
+function textLayer({ text, family, styles, size, color, gravity, x = 0, y, rotation = 0, maxLength, width = TEXT_WIDTH }) {
   const clean = sanitizeOverlayText(text, maxLength);
   if (!clean) return null;
   const font = [family, size, ...styles].join('_');
   return (
     `l_text:${font}:${encodeOverlayText(clean)},co_rgb:${color},w_${width},c_fit` +
-    `/fl_layer_apply,g_${gravity},y_${y}`
+    `${rotation ? `/a_${rotation}` : ''}/fl_layer_apply,g_${gravity},x_${x},y_${y}`
   );
+}
+
+function renderLayers(layers, fields, cardWidth, cardHeight) {
+  return layers.map((layer) => {
+    const width = Math.round(cardWidth * layer.width / 100);
+    const height = Math.round(cardHeight * layer.height / 100);
+    const x = Math.round(cardWidth * (layer.x - 50) / 100);
+    const y = Math.round(cardHeight * (layer.y - 50) / 100);
+    const rotation = Math.round(layer.rotation);
+    if (layer.kind === 'text') {
+      return textLayer({
+        text: layer.field ? fields[layer.field] : layer.text,
+        family: layer.font,
+        styles: [layer.bold && 'bold', layer.italic && 'italic', 'center'].filter(Boolean),
+        size: Math.round(cardWidth * layer.size / 100),
+        color: layer.color.slice(1),
+        gravity: 'center', x, y, rotation, width, maxLength: 160,
+      });
+    }
+    const image = layer.publicId.replaceAll('/', ':');
+    return `l_${image},c_fit,w_${width},h_${height}${rotation ? `/a_${rotation}` : ''}/fl_layer_apply,g_center,x_${x},y_${y}`;
+  }).filter(Boolean);
 }
 
 /**
@@ -152,6 +174,7 @@ function computeFingerprint(template, familyHeadName) {
     t.cardWidth,
     t.cardHeight,
     t.fontStyle || 'classic',
+    t.layers ?? null,
     normalizeColors(t.themeColors),
     sanitizeOverlayText(familyHeadName),
   ]);
@@ -177,9 +200,12 @@ function buildCardUrl(template, familyHeadName, inviteLink) {
 
   const colors = normalizeColors(template.themeColors);
   const font = FONT_MAP[template.fontStyle] || FONT_MAP.classic;
-  const sized = template.cardWidth && template.cardHeight;
-  const scale = sized ? Math.min(template.cardWidth / 1000, template.cardHeight / 950) : 1;
-  const textWidth = sized ? Math.floor(template.cardWidth * 0.88) : TEXT_WIDTH;
+  const custom = Array.isArray(template.layers);
+  const cardWidth = template.cardWidth || CARD_WIDTH;
+  const cardHeight = template.cardHeight || 1400;
+  const sized = custom || (template.cardWidth && template.cardHeight);
+  const scale = sized ? Math.min(cardWidth / 1000, cardHeight / 950) : 1;
+  const textWidth = sized ? Math.floor(cardWidth * 0.88) : TEXT_WIDTH;
   const withBold = (isBold) =>
     isBold && !font.styles.includes('bold') ? [...font.styles, 'bold'] : font.styles;
 
@@ -194,16 +220,26 @@ function buildCardUrl(template, familyHeadName, inviteLink) {
     width: textWidth,
   });
 
-  const layers = [
+  const fields = {
+    title: template.eventTitle,
+    couple: `${template.brideName} & ${template.groomName}`,
+    guest: familyHeadName,
+    date: [formatEventDate(template.eventDate), template.eventTime].filter(Boolean).join(' at '),
+    venue: template.venue,
+  };
+  const layers = custom ? renderLayers(template.layers, fields, cardWidth, cardHeight) : [
     textLayer(spec('title', template.eventTitle, colors.accent)),
     textLayer(spec('couple', `${template.brideName} & ${template.groomName}`, colors.text)),
     textLayer(spec('guest', familyHeadName, colors.accent)),
     textLayer(spec('date', [formatEventDate(template.eventDate), template.eventTime].filter(Boolean).join(' at '), colors.text)),
     textLayer(spec('venue', template.venue, colors.text)),
   ].filter(Boolean);
+  if (custom && !template.layers.some((layer) => layer.field === 'guest')) {
+    layers.push(textLayer(spec('guest', familyHeadName, colors.accent)));
+  }
 
   const chain = [
-    sized ? `c_fill,w_${template.cardWidth},h_${template.cardHeight}` : `c_limit,w_${CARD_WIDTH}`,
+    sized ? `c_fill,w_${cardWidth},h_${cardHeight}` : `c_limit,w_${CARD_WIDTH}`,
     'e_brightness:-20', // slightly darkens the base so light text stays readable
     ...layers,
     ...(inviteLink ? [

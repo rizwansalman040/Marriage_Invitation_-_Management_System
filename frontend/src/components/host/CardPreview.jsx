@@ -1,4 +1,5 @@
 import { DEFAULT_COLORS, FONT_CSS, formatDate } from '../../lib/format';
+import { LayerCanvas } from './LayerEditor';
 
 /**
  * Live approximation of the generated card. The real card is drawn by
@@ -6,6 +7,7 @@ import { DEFAULT_COLORS, FONT_CSS, formatDate } from '../../lib/format';
  * proportions (sizes scale with the card width using container units).
  */
 export default function CardPreview({ values, imageUrl, familyName = 'Mr. & Mrs. Sample Family', label }) {
+  if (Array.isArray(values.layers)) return <LayerCanvas values={values} imageUrl={imageUrl} layers={values.layers} />;
   const colors = { ...DEFAULT_COLORS, ...(values.themeColors || {}) };
   const font = FONT_CSS[values.fontStyle] || FONT_CSS.classic;
   const couple = [values.brideName, values.groomName].filter(Boolean).join(' & ') || 'Bride & Groom';

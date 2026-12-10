@@ -4,6 +4,8 @@ import { getErrorMessage, normalizeError } from '../../api/axios';
 import { useToast } from '../../context/ToastContext';
 import { DEFAULT_COLORS, EVENT_SUGGESTIONS, FONT_STYLES, formatDate, toDateInput } from '../../lib/format';
 import CardPreview from './CardPreview';
+import LayerEditor from './LayerEditor';
+import { useAuth } from '../../context/AuthContext';
 import FormField from '../ui/FormField';
 import Spinner from '../ui/Spinner';
 import ConfirmDialog from '../ui/ConfirmDialog';
@@ -50,6 +52,7 @@ const emptyForm = () => ({
   mapUrl: '',
   cardWidth: 1000,
   cardHeight: 1400,
+  layers: null,
   venue: '',
   rsvpDeadline: '',
   fontStyle: 'classic',
@@ -65,6 +68,7 @@ const fromTemplate = (t) => ({
   mapUrl: t.mapUrl || '',
   cardWidth: t.cardWidth ?? '',
   cardHeight: t.cardHeight ?? '',
+  layers: t.layers ?? null,
   venue: t.venue,
   rsvpDeadline: toDateInput(t.rsvpDeadline),
   fontStyle: t.fontStyle || 'classic',
@@ -72,8 +76,9 @@ const fromTemplate = (t) => ({
 });
 
 /** Create, edit and delete card templates, with a live preview. */
-export default function TemplateStudio({ templates, onChanged }) {
+export default function TemplateStudio({ templates, onChanged, templateApi = hostApi }) {
   const toast = useToast();
+  const { user } = useAuth();
   const [editing, setEditing] = useState(null); // template object being edited, or null for "new"
   const [form, setForm] = useState(emptyForm);
   const [file, setFile] = useState(null);
@@ -84,6 +89,8 @@ export default function TemplateStudio({ templates, onChanged }) {
   const [toDelete, setToDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [customSize, setCustomSize] = useState(false);
+  const [editorVersion, setEditorVersion] = useState(0);
+  const draftKey = `wedding-layout:${user?._id}:${editing?._id || 'new'}`;
 
   // Local preview of the chosen file; released when it changes.
   useEffect(() => {
@@ -102,6 +109,7 @@ export default function TemplateStudio({ templates, onChanged }) {
   const setColor = (key) => (event) => setForm((f) => ({ ...f, themeColors: { ...f.themeColors, [key]: event.target.value } }));
 
   const startNew = () => {
+    setEditorVersion((value) => value + 1);
     setEditing(null);
     setCustomSize(false);
     setForm(emptyForm());
@@ -111,6 +119,7 @@ export default function TemplateStudio({ templates, onChanged }) {
   };
 
   const startEdit = (template) => {
+    setEditorVersion((value) => value + 1);
     setEditing(template);
     setCustomSize(false);
     setForm(fromTemplate(template));
@@ -169,12 +178,17 @@ export default function TemplateStudio({ templates, onChanged }) {
     try {
       const payload = { ...form, cardWidth: form.cardWidth || undefined, cardHeight: form.cardHeight || undefined };
       if (editing) {
-        await hostApi.updateTemplate(editing._id, payload, file);
+        await templateApi.updateTemplate(editing._id, payload, file);
         toast.success('Template saved.');
       } else {
         const background = file || await makeBlankBackground(form.cardWidth, form.cardHeight, form.themeColors.primary);
-        await hostApi.createTemplate(payload, background);
-        toast.success('Template created. You can now create family cards with it.');
+        await templateApi.createTemplate(payload, background);
+        toast.success('Template created.');
+      }
+      try {
+        localStorage.removeItem(draftKey);
+      } catch {
+        // The template is already saved on the server.
       }
       startNew();
       onChanged();
@@ -190,7 +204,7 @@ export default function TemplateStudio({ templates, onChanged }) {
   const confirmDelete = async () => {
     setDeleting(true);
     try {
-      await hostApi.deleteTemplate(toDelete._id);
+      await templateApi.deleteTemplate(toDelete._id);
       toast.success('Template deleted.');
       if (editing && editing._id === toDelete._id) startNew();
       setToDelete(null);
@@ -304,12 +318,10 @@ export default function TemplateStudio({ templates, onChanged }) {
 
       <div className="space-y-4">
         <div className="card p-4 lg:sticky lg:top-4">
-          <h3 className="mb-3 text-lg">Live preview</h3>
-          <CardPreview values={form} imageUrl={previewImage} label="Live preview of the invitation card" />
-          <p className="hint">
-            Close approximation. The final card is drawn on your image with the same text and colors, and any GIF
-            animation is kept.
-          </p>
+          <h3 className="mb-3 text-lg">Card editor</h3>
+          {form.layers === null && <CardPreview values={form} imageUrl={previewImage} label="Live preview of the invitation card" />}
+          <LayerEditor key={`${draftKey}:${editorVersion}`} values={form} imageUrl={previewImage} layers={form.layers}
+            draftKey={draftKey} onUpload={templateApi.uploadLayer} onChange={(layers) => setForm((value) => ({ ...value, layers }))} />
         </div>
       </div>
 

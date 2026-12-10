@@ -26,6 +26,7 @@ router.use(authenticate, requireRole('host'));
 // Templates (multipart routes parse the upload first, then validate the fields)
 router.get('/templates', validate(paginationRules), templates.listTemplates);
 router.post('/templates', uploadBaseImage, validate(templateRules(false)), templates.createTemplate);
+router.post('/layer-media', uploadBaseImage, templates.uploadLayer);
 router.get('/templates/:id', validate(templateIdRules), templates.getTemplate);
 router.put('/templates/:id', uploadBaseImage, validate(templateIdRules, templateRules(true)), templates.updateTemplate);
 router.delete('/templates/:id', validate(templateIdRules), templates.deleteTemplate);

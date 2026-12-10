@@ -23,7 +23,8 @@ require.cache[serializersModule] = {
   exports: { buildInviteLink: (token) => `https://weddings.example/invite/${token}` },
 };
 
-const { ensureCard } = require('../services/cardService');
+const { ensureCard, buildCardUrl, computeFingerprint } = require('../services/cardService');
+const { parseLayout } = require('../utils/cardLayout');
 const Template = require('../models/Template');
 const template = {
   _id: 'template',
@@ -32,6 +33,23 @@ const template = {
   groomName: 'Robin',
   eventTitle: 'Wedding reception',
 };
+
+test('saved layers render in order with responsive coordinates and personalized text', () => {
+  const owner = '507f1f77bcf86cd799439011';
+  const mediaPath = `wedding-invitations/layer-media/${owner}/flowers`;
+  const media = { id: 'flowers', kind: 'gif', x: 25, y: 75, width: 20, height: 10, rotation: 15,
+    url: `https://res.cloudinary.com/demo/image/upload/v1/${mediaPath}.gif` };
+  const name = { id: 'name', kind: 'text', field: 'guest', x: 50, y: 40, width: 80, height: 10, rotation: 0,
+    text: '', font: 'Arial', size: 5, color: '#ffeebb', italic: false, bold: true };
+  const layers = parseLayout(JSON.stringify([media, name]), owner, 'demo');
+  const custom = { ...template, layers, cardWidth: 1000, cardHeight: 1400 };
+  const url = buildCardUrl(custom, 'Alex & family');
+  assert.ok(url.includes(`l_${mediaPath.replaceAll('/', ':')},c_fit,w_200,h_140/a_15/fl_layer_apply,g_center,x_-250,y_350`));
+  assert.ok(url.includes('l_text:Arial_50_bold_center:Alex%20%26%20family'));
+  assert.ok(url.indexOf('l_wedding-') < url.indexOf('l_text:'));
+  assert.notEqual(computeFingerprint(custom, 'Alex'), computeFingerprint({ ...custom, layers: [...layers].reverse() }, 'Alex'));
+  assert.throws(() => parseLayout(JSON.stringify([media]), '507f1f77bcf86cd799439012', 'demo'), /own account/);
+});
 
 test('stores a personalized GIF with the family link and reuses an unchanged stored card', async () => {
   const token = 'a'.repeat(48);

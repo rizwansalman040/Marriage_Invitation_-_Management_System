@@ -39,6 +39,7 @@ function toTemplateDTO(t) {
     mapUrl: t.mapUrl || '',
     cardWidth: t.cardWidth,
     cardHeight: t.cardHeight,
+    layers: t.layers ?? null,
     themeColors: colors,
     fontStyle: t.fontStyle,
     baseAssetUrl: t.baseAssetUrl,
