@@ -3,9 +3,15 @@ import react from '@vitejs/plugin-react';
 
 // The backend's CORS_ORIGINS defaults to http://localhost:5173, so the dev
 // server must keep this exact port.
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [react()],
-  server: { port: 5173, strictPort: true },
+  server: {
+    port: 5173,
+    strictPort: true,
+    ...(mode === 'local-api' ? {
+      proxy: { '/api': { target: 'http://localhost:5000', cookieDomainRewrite: '', changeOrigin: true } },
+    } : {}),
+  },
   preview: { port: 4173 },
   build: {
     sourcemap: false,
@@ -17,4 +23,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));

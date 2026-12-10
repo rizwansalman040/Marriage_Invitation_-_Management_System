@@ -9,12 +9,14 @@ import GuestList from '../components/host/GuestList';
 import CreateFamily from '../components/host/CreateFamily';
 import TemplateStudio from '../components/host/TemplateStudio';
 import SharedMedia from '../components/host/SharedMedia';
+import ExcelConnection from '../components/host/ExcelConnection';
 
 const TABS = [
   { id: 'guests', label: 'Guest list' },
   { id: 'create', label: 'Create family card' },
   { id: 'templates', label: 'Template studio' },
   { id: 'media', label: 'Shared media' },
+  { id: 'excel', label: 'Excel connection' },
 ];
 
 export default function HostDashboard() {
@@ -28,6 +30,7 @@ export default function HostDashboard() {
   const [summaryError, setSummaryError] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
   const [exporting, setExporting] = useState(false);
+  const [preferredTemplate, setPreferredTemplate] = useState('');
 
   const loadTemplates = useCallback(async () => {
     try {
@@ -109,10 +112,17 @@ export default function HostDashboard() {
           <GuestList templates={templates} refreshKey={refreshKey} onChanged={handleChanged} onGoToCreate={() => setTab('create')} />
         )}
         {tab === 'create' && (
-          <CreateFamily templates={templates} onCreated={() => handleChanged({ summaryOnly: true })} onGoToTemplates={() => setTab('templates')} />
+          <CreateFamily templates={templates} initialTemplateId={preferredTemplate}
+            onCreated={() => handleChanged({ summaryOnly: true })} onGoToTemplates={() => setTab('templates')}
+            onOpenExcel={() => setTab('excel')} />
         )}
-        {tab === 'templates' && <TemplateStudio templates={templates} onChanged={handleChanged} />}
+        {tab === 'templates' && <TemplateStudio templates={templates} onChanged={handleChanged} onCreateFamily={(template) => {
+          setTemplates((current) => current.some((item) => item._id === template._id) ? current : [template, ...current]);
+          setPreferredTemplate(template._id);
+          setTab('create');
+        }} />}
         {tab === 'media' && <SharedMedia api={hostApi} />}
+        {tab === 'excel' && <ExcelConnection />}
       </div>
     </div>
   );

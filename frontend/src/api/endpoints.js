@@ -25,7 +25,7 @@ export const adminApi = {
   createTemplate: (values, file) => data(api.post('/admin/templates', buildTemplateFormData(values, file))),
   updateTemplate: (id, values, file) => data(api.put(`/admin/templates/${id}`, buildTemplateFormData(values, file))),
   deleteTemplate: (id) => data(api.delete(`/admin/templates/${id}`)),
-  uploadLayer: (file) => data(api.post('/admin/layer-media', buildTemplateFormData({}, file))),
+  uploadLayer: (file, kind) => data(api.post('/admin/layer-media', buildTemplateFormData({ kind }, file))),
 };
 
 /**
@@ -43,6 +43,7 @@ export function buildTemplateFormData(values, file) {
   if (file) form.append('baseImage', file);
   if (values.layers !== undefined) form.append('layers', JSON.stringify(values.layers));
   if (values.backgroundAssetId) form.append('backgroundAssetId', values.backgroundAssetId);
+  if (values.kind) form.append('kind', values.kind);
   return form;
 }
 
@@ -59,10 +60,13 @@ function saveBlob(blob, filename) {
 }
 
 export const hostApi = {
+  excelStatus: () => data(api.get('/host/excel')),
+  connectExcel: () => data(api.post('/host/excel')),
+  disconnectExcel: () => data(api.delete('/host/excel')),
   listMedia: (params) => data(api.get('/host/media', { params })),
   hideMedia: (id) => data(api.put(`/host/media/${id}/hidden`)),
   restoreMedia: (id) => data(api.delete(`/host/media/${id}/hidden`)),
-  uploadLayer: (file) => data(api.post('/host/layer-media', buildTemplateFormData({}, file))),
+  uploadLayer: (file, kind) => data(api.post('/host/layer-media', buildTemplateFormData({ kind }, file))),
   listTemplates: (params) => data(api.get('/host/templates', { params })),
   createTemplate: (values, file) => data(api.post('/host/templates', buildTemplateFormData(values, file))),
   updateTemplate: (id, values, file) => data(api.put(`/host/templates/${id}`, buildTemplateFormData(values, file))),

@@ -9,6 +9,7 @@
   },
   "scripts": {
     "dev": "vite",
+    "dev:local": "vite --mode local-api",
     "build": "vite build",
     "preview": "vite preview"
   },

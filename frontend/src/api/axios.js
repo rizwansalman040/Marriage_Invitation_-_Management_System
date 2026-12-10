@@ -24,13 +24,15 @@ export function normalizeError(error) {
   }
 
   const data = response.data && typeof response.data === 'object' && !(response.data instanceof Blob) ? response.data : {};
+  const missingRoute = data.code === 'ROUTE_NOT_FOUND' || /^Route not found:/i.test(data.message || '');
   const fieldErrors = {};
   (Array.isArray(data.errors) ? data.errors : []).forEach((item) => {
     if (item && item.field && !fieldErrors[item.field]) fieldErrors[item.field] = item.message;
   });
 
   return {
-    message: data.message || 'Something went wrong. Please try again.',
+    message: missingRoute ? 'This feature is unavailable on the connected server. Please try again after the server is updated.'
+      : data.message || 'Something went wrong. Please try again.',
     status: response.status,
     code: data.code || '',
     fieldErrors,

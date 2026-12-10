@@ -9,9 +9,9 @@ import Spinner from '../ui/Spinner';
 import EmptyState from '../ui/EmptyState';
 
 /** Create a family card: head name + template -> personalized card and invite link. */
-export default function CreateFamily({ templates, onCreated, onGoToTemplates }) {
+export default function CreateFamily({ templates, initialTemplateId, onCreated, onGoToTemplates, onOpenExcel }) {
   const toast = useToast();
-  const [form, setForm] = useState({ familyHeadName: '', templateId: '', phone: '' });
+  const [form, setForm] = useState({ familyHeadName: '', templateId: initialTemplateId || '', phone: '' });
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -27,7 +27,7 @@ export default function CreateFamily({ templates, onCreated, onGoToTemplates }) 
     );
   }
 
-  const templateId = form.templateId || templates[0]._id;
+  const templateId = templates.some((template) => template._id === form.templateId) ? form.templateId : templates[0]._id;
   const set = (field) => (event) => setForm((f) => ({ ...f, [field]: event.target.value }));
 
   const handleSubmit = async (event) => {
@@ -64,6 +64,7 @@ export default function CreateFamily({ templates, onCreated, onGoToTemplates }) 
     <div className="grid gap-6 lg:grid-cols-2">
       <form onSubmit={handleSubmit} noValidate className="card space-y-4 p-5">
         <h2 className="text-2xl">New family card</h2>
+        <p className="text-sm">Enter the family head’s name to create their personalized card and private RSVP link.</p>
         {serverError && (
           <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{serverError}</div>
         )}
@@ -88,17 +89,19 @@ export default function CreateFamily({ templates, onCreated, onGoToTemplates }) 
 
       <div>
         {created ? (
-          <div className="card space-y-4 p-5" role="status">
-            <h2 className="text-2xl">Card ready</h2>
+          <div className="card space-y-4 p-5">
+            <h2 className="text-2xl" role="status">Card ready for {created.familyHeadName}</h2>
             <img src={created.gifUrl} alt={`Invitation card for ${created.familyHeadName}`} loading="lazy" className="w-full rounded-xl border border-ivory-300 bg-ivory-200" />
             <div>
-              <label htmlFor="new-link" className="label">Invite link</label>
+              <label htmlFor="new-link" className="label">Private family RSVP link</label>
               <div className="flex gap-2">
                 <input id="new-link" readOnly value={created.inviteLink} className="input" onFocus={(e) => e.target.select()} />
                 <button type="button" className="btn btn-primary" onClick={copyLink}>Copy</button>
               </div>
+              <a className="btn btn-outline btn-sm mt-2" href={created.inviteLink} target="_blank" rel="noreferrer">Open RSVP page</a>
             </div>
             <CardActions invite={created} />
+            <button type="button" className="btn btn-outline btn-sm" onClick={onOpenExcel}>Connect RSVP list to Excel</button>
           </div>
         ) : (
           <div className="rounded-2xl border border-dashed border-gold-400 bg-ivory-50 p-8 text-center text-sm text-stone-600">

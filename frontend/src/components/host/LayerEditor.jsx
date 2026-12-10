@@ -4,7 +4,7 @@ import { formatDate } from '../../lib/format';
 import SharedMedia from './SharedMedia';
 
 const LABELS = { title: 'Event title', couple: 'Couple names', guest: 'Family name', date: 'Event date', venue: 'Venue' };
-const TOOLS = ['text', 'image', 'sticker', 'gif'];
+const TOOLS = ['text', 'image', 'sticker'];
 const MAX_LAYERS = 16;
 const textLayer = (field = '', y = 50, size = 5) => ({
   id: crypto.randomUUID(), kind: 'text', x: 50, y, width: 88, height: 10, rotation: 0,
@@ -80,7 +80,7 @@ export function LayerCanvas({ values, imageUrl, layers, selected, onSelect, onSt
   );
 }
 
-export default function LayerEditor({ values, imageUrl, layers, onChange, draftKey, onUpload, mediaApi }) {
+export default function LayerEditor({ values, imageUrl, layers, onChange, draftKey, onUpload, mediaApi, mediaRefresh }) {
   const [selected, setSelected] = useState('');
   const [history, setHistory] = useState({ past: [], future: [] });
   const [working, setWorking] = useState(null);
@@ -194,19 +194,19 @@ export default function LayerEditor({ values, imageUrl, layers, onChange, draftK
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024 || !['image/gif', 'image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
-      setError('Choose a supported image up to 5 MB.');
+    if (file.size > 5 * 1024 * 1024 || !['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+      setError('Choose a PNG, JPG or WebP up to 5 MB. Upload animated GIFs in the GIF section.');
       return;
     }
     setError('');
-    setPendingMedia({ kind: file.type === 'image/gif' ? 'gif' : kind, file, preview: URL.createObjectURL(file) });
+    setPendingMedia({ kind, file, preview: URL.createObjectURL(file) });
   }
 
   async function upload() {
     setUploading(true);
     setError('');
     try {
-      const { url } = await onUpload(pendingMedia.file);
+      const { url } = await onUpload(pendingMedia.file, pendingMedia.kind);
       if (!mounted.current) return;
       addMedia(url, pendingMedia.kind);
       setPendingMedia(null);
@@ -242,13 +242,13 @@ export default function LayerEditor({ values, imageUrl, layers, onChange, draftK
             {TOOLS.map((kind) => kind === 'text'
               ? <button key={kind} type="button" className="btn btn-outline btn-sm" disabled={uploading || current.length >= MAX_LAYERS} onClick={() => add(textLayer())}>Add text</button>
               : <label key={kind} className="btn btn-outline btn-sm cursor-pointer">
-                Add {kind === 'gif' ? 'GIF' : kind}
+                Add {kind}
                 <input type="file" className="sr-only" disabled={uploading || current.length >= MAX_LAYERS}
-                  accept={kind === 'gif' ? 'image/gif' : 'image/png,image/jpeg,image/webp,image/gif'} onChange={(event) => choose(event, kind)} />
+                  accept="image/png,image/jpeg,image/webp" onChange={(event) => choose(event, kind)} />
               </label>)}
           </div>
-          <SharedMedia api={mediaApi} selectLabel="Add as layer" disabled={uploading || current.length >= MAX_LAYERS}
-            onSelect={(asset) => addMedia(asset.url, asset.format === 'gif' ? 'gif' : 'image')} />
+          <SharedMedia api={mediaApi} kind="gif" refresh={mediaRefresh} browseLabel="Add GIF" selectLabel="Add this GIF"
+            disabled={uploading || current.length >= MAX_LAYERS} onSelect={(asset) => addMedia(asset.url, 'gif')} />
           {pendingMedia && (
             <div className="flex flex-wrap items-center gap-2" aria-label="Layer upload preview">
               <img src={pendingMedia.preview} alt="Selected layer preview" className="h-20 w-20 object-contain" />

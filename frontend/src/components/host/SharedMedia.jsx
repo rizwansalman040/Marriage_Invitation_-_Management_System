@@ -3,8 +3,8 @@ import { getErrorMessage } from '../../api/axios';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import Pagination from '../ui/Pagination';
 
-export default function SharedMedia({ api, onSelect, selectLabel, disabled = false }) {
-  const [open, setOpen] = useState(!onSelect);
+export default function SharedMedia({ api, onSelect, selectLabel, disabled = false, expanded = false, kind, refresh = 0, browseLabel = 'Browse shared library', selectedId }) {
+  const [open, setOpen] = useState(expanded || !onSelect);
   const [view, setView] = useState('visible');
   const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);
@@ -17,13 +17,13 @@ export default function SharedMedia({ api, onSelect, selectLabel, disabled = fal
     let active = true;
     setResult(null);
     setError('');
-    api.listMedia({ view, page, limit: 12 }).then((data) => {
+    api.listMedia({ view, page, limit: 12, kind }).then((data) => {
       if (active) setResult(data);
     }).catch((err) => {
       if (active) setError(getErrorMessage(err));
     });
     return () => { active = false; };
-  }, [api, open, page, revision, view]);
+  }, [api, open, page, revision, view, kind, refresh]);
 
   async function change(asset, action) {
     setPending(asset._id);
@@ -43,9 +43,9 @@ export default function SharedMedia({ api, onSelect, selectLabel, disabled = fal
 
   return (
     <div className="space-y-2">
-      {onSelect && <button type="button" className="btn btn-outline btn-sm" aria-expanded={open}
+      {onSelect && !expanded && <button type="button" className="btn btn-outline btn-sm" aria-expanded={open}
         onClick={() => { setOpen(!open); if (!open) setResult(null); }}>
-        {open ? 'Close shared library' : 'Browse shared library'}
+        {open ? 'Close picker' : browseLabel}
       </button>}
       {open && (
         <div className="space-y-3 rounded-lg border border-ivory-300 p-3">
@@ -70,7 +70,8 @@ export default function SharedMedia({ api, onSelect, selectLabel, disabled = fal
                 <p className="truncate text-xs font-medium" title={asset.name}>{asset.name}</p>
                 <div className="mt-2 flex flex-wrap gap-1">
                   {onSelect && view !== 'hidden' && <button type="button" className="btn btn-outline btn-sm" disabled={disabled || Boolean(pending)}
-                    onClick={() => { onSelect(asset); setOpen(false); }}>{selectLabel}</button>}
+                    onClick={() => { onSelect(asset); if (!expanded) setOpen(false); }}
+                    aria-pressed={selectedId === asset._id}>{selectedId === asset._id ? 'Selected' : selectLabel}</button>}
                   {view !== 'all' && <button type="button" className="btn btn-outline btn-sm" disabled={Boolean(pending)}
                     onClick={() => change(asset, view === 'hidden' ? 'restoreMedia' : 'hideMedia')}>
                     {view === 'hidden' ? 'Restore' : 'Hide for me'}

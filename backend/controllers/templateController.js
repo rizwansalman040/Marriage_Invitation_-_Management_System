@@ -6,7 +6,7 @@ const AppError = require('../utils/AppError');
 const asyncHandler = require('../utils/asyncHandler');
 const { parsePagination, pageMeta } = require('../utils/pagination');
 const { toTemplateDTO } = require('../utils/serializers');
-const { uploadBaseImage, deleteAsset } = require('../services/uploadService');
+const { uploadBaseImage, deleteAsset, detectImageType } = require('../services/uploadService');
 const { parseLayout } = require('../utils/cardLayout');
 const env = require('../config/env');
 const mongoose = require('mongoose');
@@ -59,6 +59,9 @@ async function pickTemplateInput(body, owner) {
 async function resolveBackground(req) {
   const { backgroundAssetId } = req.body;
   if (req.file) {
+    if (detectImageType(req.file.buffer) === 'gif') {
+      throw new AppError('Use the GIF uploader to add an animated layer.', 400, { code: 'BACKGROUND_IMAGE_REQUIRED' });
+    }
     const asset = await uploadBaseImage(req.file, req.user.id);
     try {
       await registerMedia(asset, req.file.originalname);
@@ -72,7 +75,7 @@ async function resolveBackground(req) {
   if (typeof backgroundAssetId !== 'string' || !mongoose.isObjectIdOrHexString(backgroundAssetId)) {
     throw new AppError('Invalid background selection.', 400);
   }
-  const asset = await MediaAsset.findOne({ _id: backgroundAssetId, state: 'active' }).lean();
+  const asset = await MediaAsset.findOne({ _id: backgroundAssetId, state: 'active', format: { $ne: 'gif' } }).lean();
   if (!asset) throw new AppError('This background is no longer available.', 404);
   return asset;
 }
@@ -173,6 +176,13 @@ const deleteTemplate = asyncHandler(async (req, res) => {
 });
 
 const uploadLayer = asyncHandler(async (req, res) => {
+  const isGif = detectImageType(req.file?.buffer) === 'gif';
+  if (req.body.kind === 'gif' && !isGif) {
+    throw new AppError('Choose a valid GIF file.', 400, { code: 'GIF_REQUIRED' });
+  }
+  if (['image', 'sticker'].includes(req.body.kind) && isGif) {
+    throw new AppError('Upload animated GIFs in the GIF section.', 400, { code: 'GIF_UPLOAD_REQUIRED' });
+  }
   const asset = await uploadBaseImage(req.file, req.user.id, { layer: true });
   try {
     await registerMedia(asset, req.file.originalname);

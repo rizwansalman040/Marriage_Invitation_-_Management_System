@@ -29,6 +29,7 @@ const userSchema = new mongoose.Schema(
     role: { type: String, enum: ROLES, default: 'host', required: true },
     status: { type: String, enum: STATUSES, default: 'pending', required: true },
     deletedAt: { type: Date, default: null },
+    excelFeedHash: { type: String, select: false, index: true, sparse: true },
   },
   {
     timestamps: true,

@@ -9,7 +9,7 @@ const AppError = require('../utils/AppError');
  * @type {import('express').RequestHandler}
  */
 function notFound(req, res, next) {
-  next(new AppError(`Route not found: ${req.method} ${req.originalUrl}`, 404, { code: 'NOT_FOUND' }));
+  next(new AppError('This feature is unavailable on the connected server.', 404, { code: 'ROUTE_NOT_FOUND' }));
 }
 
 /**

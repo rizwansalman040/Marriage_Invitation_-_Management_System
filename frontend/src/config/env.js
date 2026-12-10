@@ -7,7 +7,8 @@
 const raw = import.meta.env;
 const errors = [];
 
-const apiBase = String(raw.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
+const apiBase = raw.DEV && raw.MODE === 'local-api' ? `${window.location.origin}/api`
+  : String(raw.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
 if (!apiBase) {
   errors.push('VITE_API_BASE_URL is missing. Example: http://localhost:5000/api');
 } else {

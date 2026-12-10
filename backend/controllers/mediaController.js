@@ -15,6 +15,8 @@ const list = asyncHandler(async (req, res) => {
   const hidden = await HiddenMedia.distinct('asset', { user: req.user.id });
   const view = req.query.view;
   const filter = { state: 'active' };
+  if (req.query.kind === 'gif') filter.format = 'gif';
+  if (req.query.kind === 'image') filter.format = { $ne: 'gif' };
   if (view === 'hidden') filter._id = { $in: hidden };
   else if (view !== 'all' || req.user.role !== 'admin') filter._id = { $nin: hidden };
   const [assets, total] = await Promise.all([

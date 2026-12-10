@@ -6,6 +6,7 @@ import { DEFAULT_COLORS, EVENT_SUGGESTIONS, FONT_STYLES, formatDate, toDateInput
 import CardPreview from './CardPreview';
 import LayerEditor from './LayerEditor';
 import SharedMedia from './SharedMedia';
+import GifUpload from './GifUpload';
 import { useAuth } from '../../context/AuthContext';
 import FormField from '../ui/FormField';
 import Spinner from '../ui/Spinner';
@@ -13,7 +14,7 @@ import ConfirmDialog from '../ui/ConfirmDialog';
 import EmptyState from '../ui/EmptyState';
 
 const MAX_BYTES = 5 * 1024 * 1024;
-const ALLOWED_TYPES = ['image/gif', 'image/png', 'image/jpeg', 'image/webp'];
+const ALLOWED_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 const CARD_SIZES = [
   { label: '5 × 7 portrait', width: 1000, height: 1400 },
   { label: 'Story', width: 1080, height: 1920 },
@@ -77,7 +78,7 @@ const fromTemplate = (t) => ({
 });
 
 /** Create, edit and delete card templates, with a live preview. */
-export default function TemplateStudio({ templates, onChanged, templateApi = hostApi }) {
+export default function TemplateStudio({ templates, onChanged, templateApi = hostApi, onCreateFamily }) {
   const toast = useToast();
   const { user } = useAuth();
   const [editing, setEditing] = useState(null); // template object being edited, or null for "new"
@@ -92,6 +93,8 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
   const [customSize, setCustomSize] = useState(false);
   const [editorVersion, setEditorVersion] = useState(0);
   const [libraryBackground, setLibraryBackground] = useState(null);
+  const [mediaRefresh, setMediaRefresh] = useState(0);
+  const [savedTemplate, setSavedTemplate] = useState(null);
   const draftKey = `wedding-layout:${user?._id}:${editing?._id || 'new'}`;
 
   // Local preview of the chosen file; released when it changes.
@@ -137,7 +140,7 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
     const chosen = event.target.files && event.target.files[0];
     if (!chosen) return;
     if (!ALLOWED_TYPES.includes(chosen.type)) {
-      setErrors((e) => ({ ...e, file: 'Choose a GIF, PNG, JPG or WebP image.' }));
+      setErrors((e) => ({ ...e, file: 'Choose a PNG, JPG or WebP background image.' }));
       event.target.value = '';
       return;
     }
@@ -179,18 +182,20 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
     if (Object.keys(next).length > 0) return;
 
     setBusy(true);
+    setSavedTemplate(null);
     setServerError('');
     try {
       const payload = {
         ...form, cardWidth: form.cardWidth || undefined, cardHeight: form.cardHeight || undefined,
         backgroundAssetId: libraryBackground?._id,
       };
+      let result;
       if (editing) {
-        await templateApi.updateTemplate(editing._id, payload, file);
+        result = await templateApi.updateTemplate(editing._id, payload, file);
         toast.success('Template saved.');
       } else {
         const background = file || (libraryBackground ? null : await makeBlankBackground(form.cardWidth, form.cardHeight, form.themeColors.primary));
-        await templateApi.createTemplate(payload, background);
+        result = await templateApi.createTemplate(payload, background);
         toast.success('Template created.');
       }
       try {
@@ -199,6 +204,8 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
         // The template is already saved on the server.
       }
       startNew();
+      setSavedTemplate(result.template);
+      setMediaRefresh((value) => value + 1);
       onChanged();
     } catch (err) {
       const normalized = normalizeError(err);
@@ -311,30 +318,49 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
 
         <FormField
           id="baseImage"
-          label={editing ? 'Replace background (optional)' : 'Background image or GIF (optional)'}
+          label="Upload background image"
           error={err('file')}
-          hint="GIF, PNG, JPG or WebP up to 5 MB. Uploaded artwork appears in the shared library when you save."
+          hint="PNG, JPG or WebP up to 5 MB. Save the template to add the image to the library."
         >
-          <input id="baseImage" type="file" accept="image/gif,image/png,image/jpeg,image/webp" onChange={pickFile} className="input file:mr-3 file:rounded file:border-0 file:bg-maroon-700 file:px-3 file:py-1.5 file:text-sm file:text-white" />
+          <input id="baseImage" key={libraryBackground?._id || editorVersion} type="file" accept="image/png,image/jpeg,image/webp" onChange={pickFile} className="input file:mr-3 file:rounded file:border-0 file:bg-maroon-700 file:px-3 file:py-1.5 file:text-sm file:text-white" />
         </FormField>
+        <section aria-label="Uploaded backgrounds" className="space-y-2">
+          <h3 className="text-lg">Uploaded backgrounds</h3>
+          {fileUrl && <img src={fileUrl} alt="New background preview" className="h-24 w-full rounded border object-contain" />}
+          <SharedMedia api={templateApi} expanded kind="image" refresh={mediaRefresh} selectLabel="Use as background"
+            selectedId={libraryBackground?._id} disabled={busy} onSelect={(asset) => {
+              setFile(null);
+              setLibraryBackground(asset);
+            }} />
+        </section>
+        <GifUpload api={templateApi} onUploaded={() => setMediaRefresh((value) => value + 1)} />
+        <section aria-label="Uploaded GIFs" className="space-y-2">
+          <h3 className="text-lg">Uploaded GIFs</h3>
+          <SharedMedia api={templateApi} expanded kind="gif" refresh={mediaRefresh} />
+        </section>
 
         <button type="submit" className="btn btn-primary" disabled={busy}>
           {busy && <Spinner />}
           {editing ? 'Save changes' : 'Create template'}
         </button>
+        {savedTemplate && onCreateFamily && (
+          <div className="flex flex-wrap items-center gap-2 rounded border border-ivory-300 p-3">
+            <p role="status" className="text-sm">{savedTemplate.eventTitle} template saved.</p>
+            <button type="button" className="btn btn-outline btn-sm" onClick={() => onCreateFamily(savedTemplate)}>
+              Create a family card and RSVP link
+            </button>
+          </div>
+        )}
       </form>
 
       <div className="space-y-4">
         <div className="card p-4 lg:sticky lg:top-4">
           <h3 className="mb-3 text-lg">Card editor</h3>
-          <SharedMedia api={templateApi} selectLabel="Use as background" disabled={busy} onSelect={(asset) => {
-            setFile(null);
-            setLibraryBackground(asset);
-          }} />
           {libraryBackground && <p className="my-2 text-sm">Background selected from the shared library</p>}
           {form.layers === null && <CardPreview values={form} imageUrl={previewImage} label="Live preview of the invitation card" />}
           <LayerEditor key={`${draftKey}:${editorVersion}`} values={form} imageUrl={previewImage} layers={form.layers}
-            draftKey={draftKey} mediaApi={templateApi} onUpload={templateApi.uploadLayer} onChange={(layers) => setForm((value) => ({ ...value, layers }))} />
+            draftKey={draftKey} mediaApi={templateApi} mediaRefresh={mediaRefresh} onUpload={templateApi.uploadLayer}
+            onChange={(layers) => setForm((value) => ({ ...value, layers }))} />
         </div>
       </div>
 
@@ -352,6 +378,7 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
                   <p className="text-xs text-stone-600">{formatDate(t.eventDate)}</p>
                   <div className="mt-3 flex gap-2">
                     <button type="button" className="btn btn-outline btn-sm" onClick={() => startEdit(t)}>Edit</button>
+                    {onCreateFamily && <button type="button" className="btn btn-primary btn-sm" onClick={() => onCreateFamily(t)}>Create family card</button>}
                     <button type="button" className="btn btn-ghost btn-sm text-red-700" onClick={() => setToDelete(t)}>Delete</button>
                   </div>
                 </div>

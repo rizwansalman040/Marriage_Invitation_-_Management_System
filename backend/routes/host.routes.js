@@ -5,6 +5,7 @@ const templates = require('../controllers/templateController');
 const invites = require('../controllers/inviteController');
 const dashboard = require('../controllers/dashboardController');
 const media = require('../controllers/mediaController');
+const excel = require('../controllers/excelController');
 const { authenticate, requireRole } = require('../middleware/auth');
 const { uploadBaseImage } = require('../middleware/upload');
 const { validate } = require('../middleware/validate');
@@ -20,6 +21,8 @@ const {
 } = require('../middleware/validators');
 
 const router = express.Router();
+
+router.get('/excel/guest-list.csv', excel.authorizeFeed, dashboard.exportCsv);
 
 // Approved hosts only. Every controller below also filters by req.user.id.
 router.use(authenticate, requireRole('host'));
@@ -47,5 +50,8 @@ router.patch('/invites/:id/lock', validate(inviteLockRules), invites.setLock);
 // Dashboard and export
 router.get('/dashboard', dashboard.getSummary);
 router.get('/export.csv', dashboard.exportCsv);
+router.get('/excel', excel.status);
+router.post('/excel', excel.connect);
+router.delete('/excel', excel.disconnect);
 
 module.exports = router;
