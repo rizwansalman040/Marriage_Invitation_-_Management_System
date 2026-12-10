@@ -10,6 +10,10 @@ export const authApi = {
 };
 
 export const adminApi = {
+  listMedia: (params) => data(api.get('/admin/media', { params })),
+  hideMedia: (id) => data(api.put(`/admin/media/${id}/hidden`)),
+  restoreMedia: (id) => data(api.delete(`/admin/media/${id}/hidden`)),
+  deleteMedia: (id) => data(api.delete(`/admin/media/${id}`)),
   listHosts: (params) => data(api.get('/admin/hosts', { params })),
   setHostStatus: (id, status) => data(api.patch(`/admin/hosts/${id}/status`, { status })),
   deleteHost: (id) => data(api.delete(`/admin/hosts/${id}`)),
@@ -38,6 +42,7 @@ export function buildTemplateFormData(values, file) {
   });
   if (file) form.append('baseImage', file);
   if (values.layers !== undefined) form.append('layers', JSON.stringify(values.layers));
+  if (values.backgroundAssetId) form.append('backgroundAssetId', values.backgroundAssetId);
   return form;
 }
 
@@ -54,6 +59,9 @@ function saveBlob(blob, filename) {
 }
 
 export const hostApi = {
+  listMedia: (params) => data(api.get('/host/media', { params })),
+  hideMedia: (id) => data(api.put(`/host/media/${id}/hidden`)),
+  restoreMedia: (id) => data(api.delete(`/host/media/${id}/hidden`)),
   uploadLayer: (file) => data(api.post('/host/layer-media', buildTemplateFormData({}, file))),
   listTemplates: (params) => data(api.get('/host/templates', { params })),
   createTemplate: (values, file) => data(api.post('/host/templates', buildTemplateFormData(values, file))),

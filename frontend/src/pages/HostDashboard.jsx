@@ -8,11 +8,13 @@ import SummaryBanner from '../components/host/SummaryBanner';
 import GuestList from '../components/host/GuestList';
 import CreateFamily from '../components/host/CreateFamily';
 import TemplateStudio from '../components/host/TemplateStudio';
+import SharedMedia from '../components/host/SharedMedia';
 
 const TABS = [
   { id: 'guests', label: 'Guest list' },
   { id: 'create', label: 'Create family card' },
   { id: 'templates', label: 'Template studio' },
+  { id: 'media', label: 'Shared media' },
 ];
 
 export default function HostDashboard() {
@@ -110,6 +112,7 @@ export default function HostDashboard() {
           <CreateFamily templates={templates} onCreated={() => handleChanged({ summaryOnly: true })} onGoToTemplates={() => setTab('templates')} />
         )}
         {tab === 'templates' && <TemplateStudio templates={templates} onChanged={handleChanged} />}
+        {tab === 'media' && <SharedMedia api={hostApi} />}
       </div>
     </div>
   );

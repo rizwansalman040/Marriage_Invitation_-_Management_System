@@ -15,6 +15,8 @@ const asyncHandler = require('../utils/asyncHandler');
 const { parsePagination, pageMeta } = require('../utils/pagination');
 const { escapeRegex } = require('../utils/sanitize');
 const { deleteAsset } = require('../services/uploadService');
+const HiddenMedia = require('../models/HiddenMedia');
+const { importExistingMedia } = require('../services/mediaLibrary');
 
 /**
  * GET /api/admin/hosts - paginated list of hosts.
@@ -106,17 +108,16 @@ const deleteHost = asyncHandler(async (req, res) => {
   const host = await User.findOne({ _id: req.params.id, role: 'host', deletedAt: { $ne: null } }).select('_id').lean();
   if (!host) throw new AppError('Host not found.', 404, { code: 'NOT_FOUND' });
 
-  const [templates, cards] = await Promise.all([
-    Template.find({ host: host._id }).select('basePublicId').lean(),
-    FamilyInvite.distinct('cardPublicId', { host: host._id }),
-  ]);
+  const cards = await FamilyInvite.distinct('cardPublicId', { host: host._id });
 
+  await importExistingMedia();
   await FamilyInvite.deleteMany({ host: host._id });
   await Template.deleteMany({ host: host._id });
+  await HiddenMedia.deleteMany({ user: host._id });
   await User.deleteOne({ _id: host._id });
 
   // Best-effort cleanup of the images in Cloudinary (never fails the request).
-  await Promise.allSettled([...cards, ...templates.map((t) => t.basePublicId)].map(deleteAsset));
+  await Promise.allSettled(cards.map(deleteAsset));
 
   res.json({ success: true, message: 'Host and all of their data were deleted.' });
 });

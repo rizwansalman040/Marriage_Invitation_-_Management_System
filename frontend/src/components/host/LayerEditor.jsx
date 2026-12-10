@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { getErrorMessage } from '../../api/axios';
 import { formatDate } from '../../lib/format';
+import SharedMedia from './SharedMedia';
 
 const LABELS = { title: 'Event title', couple: 'Couple names', guest: 'Family name', date: 'Event date', venue: 'Venue' };
 const TOOLS = ['text', 'image', 'sticker', 'gif'];
@@ -79,7 +80,7 @@ export function LayerCanvas({ values, imageUrl, layers, selected, onSelect, onSt
   );
 }
 
-export default function LayerEditor({ values, imageUrl, layers, onChange, draftKey, onUpload }) {
+export default function LayerEditor({ values, imageUrl, layers, onChange, draftKey, onUpload, mediaApi }) {
   const [selected, setSelected] = useState('');
   const [history, setHistory] = useState({ past: [], future: [] });
   const [working, setWorking] = useState(null);
@@ -185,6 +186,10 @@ export default function LayerEditor({ values, imageUrl, layers, onChange, draftK
     setSelected(layer.id);
   }
 
+  function addMedia(url, kind) {
+    add({ id: crypto.randomUUID(), kind, url, x: 50, y: 45, width: 35, height: 30, rotation: 0 });
+  }
+
   function choose(event, kind) {
     const file = event.target.files?.[0];
     event.target.value = '';
@@ -203,7 +208,7 @@ export default function LayerEditor({ values, imageUrl, layers, onChange, draftK
     try {
       const { url } = await onUpload(pendingMedia.file);
       if (!mounted.current) return;
-      add({ id: crypto.randomUUID(), kind: pendingMedia.kind, url, x: 50, y: 45, width: 35, height: 30, rotation: 0 });
+      addMedia(url, pendingMedia.kind);
       setPendingMedia(null);
     } catch (err) {
       if (mounted.current) setError(getErrorMessage(err));
@@ -242,9 +247,12 @@ export default function LayerEditor({ values, imageUrl, layers, onChange, draftK
                   accept={kind === 'gif' ? 'image/gif' : 'image/png,image/jpeg,image/webp,image/gif'} onChange={(event) => choose(event, kind)} />
               </label>)}
           </div>
+          <SharedMedia api={mediaApi} selectLabel="Add as layer" disabled={uploading || current.length >= MAX_LAYERS}
+            onSelect={(asset) => addMedia(asset.url, asset.format === 'gif' ? 'gif' : 'image')} />
           {pendingMedia && (
             <div className="flex flex-wrap items-center gap-2" aria-label="Layer upload preview">
               <img src={pendingMedia.preview} alt="Selected layer preview" className="h-20 w-20 object-contain" />
+              <p className="text-xs text-stone-600">This upload will appear in the shared library.</p>
               <button type="button" className="btn btn-primary btn-sm" disabled={uploading || current.length >= MAX_LAYERS} onClick={upload}>
                 {uploading ? 'Uploading…' : 'Upload layer'}
               </button>

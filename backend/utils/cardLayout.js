@@ -6,7 +6,7 @@ const FONTS = ['Arial', 'Georgia'];
 const bounded = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
 const mediaId = /^v\d+\/(wedding-invitations\/layer-media\/([a-f\d]{24})\/[a-zA-Z0-9_-]+)\.(gif|png|jpg|jpeg|webp)$/;
 
-function parseLayout(raw, owner, cloud) {
+function parseLayout(raw, owner, cloud, trustedMedia) {
   if (typeof raw !== 'string') throw new Error('Card layout must be JSON.');
   const layers = JSON.parse(raw);
   if (layers === null) return null;
@@ -31,6 +31,11 @@ function parseLayout(raw, owner, cloud) {
     }
     const prefix = `https://res.cloudinary.com/${cloud}/image/upload/`;
     const match = typeof layer.url === 'string' && layer.url.startsWith(prefix) && mediaId.exec(layer.url.slice(prefix.length));
+    if (trustedMedia) {
+      const asset = trustedMedia.get(layer.url);
+      if (!asset || (kind === 'gif' && asset.format !== 'gif')) throw new Error('Choose available artwork from the shared library.');
+      return { ...common, url: asset.url, publicId: asset.publicId };
+    }
     if (!match || match[2] !== String(owner) || (kind === 'gif' && match[3] !== 'gif')) {
       throw new Error('Upload layer media from your own account.');
     }

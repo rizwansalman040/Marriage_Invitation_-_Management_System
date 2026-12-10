@@ -49,6 +49,9 @@ test('saved layers render in order with responsive coordinates and personalized 
   assert.ok(url.indexOf('l_wedding-') < url.indexOf('l_text:'));
   assert.notEqual(computeFingerprint(custom, 'Alex'), computeFingerprint({ ...custom, layers: [...layers].reverse() }, 'Alex'));
   assert.throws(() => parseLayout(JSON.stringify([media]), '507f1f77bcf86cd799439012', 'demo'), /own account/);
+  const shared = new Map([[media.url, { url: media.url, publicId: mediaPath, format: 'gif' }]]);
+  assert.equal(parseLayout(JSON.stringify([media]), 'new-user', 'demo', shared)[0].publicId, mediaPath);
+  assert.throws(() => parseLayout(JSON.stringify([media]), owner, 'demo', new Map()), /shared library/);
 });
 
 test('stores a personalized GIF with the family link and reuses an unchanged stored card', async () => {

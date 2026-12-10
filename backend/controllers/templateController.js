@@ -9,6 +9,9 @@ const { toTemplateDTO } = require('../utils/serializers');
 const { uploadBaseImage, deleteAsset } = require('../services/uploadService');
 const { parseLayout } = require('../utils/cardLayout');
 const env = require('../config/env');
+const mongoose = require('mongoose');
+const MediaAsset = require('../models/MediaAsset');
+const { registerMedia, importExistingMedia, saveWithMedia } = require('../services/mediaLibrary');
 
 const SIMPLE_FIELDS = ['brideName', 'groomName', 'eventTitle', 'venue', 'eventDate', 'fontStyle', 'eventTime', 'mapUrl', 'cardWidth', 'cardHeight'];
 const COLOR_KEYS = ['primary', 'secondary', 'accent', 'text', 'background'];
@@ -19,16 +22,25 @@ const COLOR_KEYS = ['primary', 'secondary', 'accent', 'text', 'background'];
  * @param {object} body - req.body after validation.
  * @returns {{fields: object, colors: object|null, hasDeadline: boolean, deadline: Date|undefined}}
  */
-function pickTemplateInput(body, owner) {
+async function pickTemplateInput(body, owner) {
   const fields = {};
   SIMPLE_FIELDS.forEach((key) => {
     if (body[key] !== undefined) fields[key] = body[key];
   });
   if (body.layers !== undefined) {
+    let submitted;
     try {
-      fields.layers = parseLayout(body.layers, owner, env.CLOUDINARY_CLOUD_NAME);
+      submitted = JSON.parse(body.layers);
     } catch (error) {
-      throw new AppError(error instanceof SyntaxError ? 'Invalid card layout JSON.' : error.message, 400, { code: 'INVALID_LAYOUT' });
+      throw new AppError('Invalid card layout JSON.', 400, { code: 'INVALID_LAYOUT' });
+    }
+    const urls = Array.isArray(submitted) ? submitted.slice(0, 16).map((layer) => layer?.url).filter((url) => typeof url === 'string') : [];
+    if (urls.length) await importExistingMedia();
+    const assets = urls.length ? await MediaAsset.find({ state: 'active', url: { $in: urls } }).lean() : [];
+    try {
+      fields.layers = parseLayout(body.layers, owner, env.CLOUDINARY_CLOUD_NAME, new Map(assets.map((asset) => [asset.url, asset])));
+    } catch (error) {
+      throw new AppError(error.message, 400, { code: 'INVALID_LAYOUT' });
     }
   }
 
@@ -42,6 +54,27 @@ function pickTemplateInput(body, owner) {
 
   const hasDeadline = body.rsvpDeadline !== undefined;
   return { fields, colors, hasDeadline, deadline: body.rsvpDeadline || undefined };
+}
+
+async function resolveBackground(req) {
+  const { backgroundAssetId } = req.body;
+  if (req.file) {
+    const asset = await uploadBaseImage(req.file, req.user.id);
+    try {
+      await registerMedia(asset, req.file.originalname);
+    } catch (error) {
+      await deleteAsset(asset.publicId);
+      throw error;
+    }
+    return asset;
+  }
+  if (!backgroundAssetId) return null;
+  if (typeof backgroundAssetId !== 'string' || !mongoose.isObjectIdOrHexString(backgroundAssetId)) {
+    throw new AppError('Invalid background selection.', 400);
+  }
+  const asset = await MediaAsset.findOne({ _id: backgroundAssetId, state: 'active' }).lean();
+  if (!asset) throw new AppError('This background is no longer available.', 404);
+  return asset;
 }
 
 /**
@@ -76,25 +109,19 @@ const getTemplate = asyncHandler(async (req, res) => {
  * Output: 201 { success, template }.
  */
 const createTemplate = asyncHandler(async (req, res) => {
-  if (!req.file) throw new AppError('Please choose a base image or GIF.', 400, { code: 'FILE_REQUIRED' });
+  const { fields, colors, hasDeadline, deadline } = await pickTemplateInput(req.body, req.user.id);
+  const asset = await resolveBackground(req);
+  if (!asset) throw new AppError('Please choose a base image or GIF.', 400, { code: 'FILE_REQUIRED' });
 
-  const { fields, colors, hasDeadline, deadline } = pickTemplateInput(req.body, req.user.id);
-  const asset = await uploadBaseImage(req.file, req.user.id);
-
-  try {
-    const template = await Template.create({
-      ...fields,
-      ...(colors ? { themeColors: colors } : {}),
-      ...(hasDeadline && deadline ? { rsvpDeadline: deadline } : {}),
-      host: req.user.id,
-      baseAssetUrl: asset.url,
-      basePublicId: asset.publicId,
-    });
-    res.status(201).json({ success: true, template: toTemplateDTO(template) });
-  } catch (err) {
-    await deleteAsset(asset.publicId); // do not leave an orphaned upload behind
-    throw err;
-  }
+  const template = await saveWithMedia(asset.publicId, fields.layers, () => Template.create({
+    ...fields,
+    ...(colors ? { themeColors: colors } : {}),
+    ...(hasDeadline && deadline ? { rsvpDeadline: deadline } : {}),
+    host: req.user.id,
+    baseAssetUrl: asset.url,
+    basePublicId: asset.publicId,
+  }));
+  res.status(201).json({ success: true, template: toTemplateDTO(template) });
 });
 
 /**
@@ -106,29 +133,19 @@ const updateTemplate = asyncHandler(async (req, res) => {
   const template = await Template.findOne({ _id: req.params.id, host: req.user.id });
   if (!template) throw new AppError('Template not found.', 404, { code: 'NOT_FOUND' });
 
-  const { fields, colors, hasDeadline, deadline } = pickTemplateInput(req.body, req.user.id);
+  const { fields, colors, hasDeadline, deadline } = await pickTemplateInput(req.body, req.user.id);
   template.set(fields);
   if (colors) Object.entries(colors).forEach(([key, value]) => template.set(`themeColors.${key}`, value));
   if (hasDeadline) template.set('rsvpDeadline', deadline);
 
-  let uploaded = null;
-  let previousPublicId = '';
-  if (req.file) {
-    uploaded = await uploadBaseImage(req.file, req.user.id);
-    previousPublicId = template.basePublicId;
-    template.baseAssetUrl = uploaded.url;
-    template.basePublicId = uploaded.publicId;
+  if (req.file || req.body.backgroundAssetId || template.isModified('layers')) await importExistingMedia();
+  const asset = await resolveBackground(req);
+  if (asset) {
+    template.baseAssetUrl = asset.url;
+    template.basePublicId = asset.publicId;
   }
 
-  try {
-    await template.save();
-  } catch (err) {
-    if (uploaded) await deleteAsset(uploaded.publicId);
-    throw err;
-  }
-  if (previousPublicId && !await FamilyInvite.exists({ template: template._id, cardPublicId: { $in: [null, ''] } })) {
-    await deleteAsset(previousPublicId);
-  }
+  await saveWithMedia(asset?.publicId, fields.layers, () => template.save());
   res.json({ success: true, template: toTemplateDTO(template) });
 });
 
@@ -150,14 +167,20 @@ const deleteTemplate = asyncHandler(async (req, res) => {
     );
   }
 
-  const { basePublicId } = template;
+  await importExistingMedia();
   await template.deleteOne();
-  await deleteAsset(basePublicId);
   res.json({ success: true, message: 'Template deleted.' });
 });
 
 const uploadLayer = asyncHandler(async (req, res) => {
-  const { url } = await uploadBaseImage(req.file, req.user.id, { layer: true });
+  const asset = await uploadBaseImage(req.file, req.user.id, { layer: true });
+  try {
+    await registerMedia(asset, req.file.originalname);
+  } catch (error) {
+    await deleteAsset(asset.publicId);
+    throw error;
+  }
+  const { url } = asset;
   res.status(201).json({ success: true, url });
 });
 

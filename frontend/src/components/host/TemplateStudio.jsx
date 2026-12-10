@@ -5,6 +5,7 @@ import { useToast } from '../../context/ToastContext';
 import { DEFAULT_COLORS, EVENT_SUGGESTIONS, FONT_STYLES, formatDate, toDateInput } from '../../lib/format';
 import CardPreview from './CardPreview';
 import LayerEditor from './LayerEditor';
+import SharedMedia from './SharedMedia';
 import { useAuth } from '../../context/AuthContext';
 import FormField from '../ui/FormField';
 import Spinner from '../ui/Spinner';
@@ -90,6 +91,7 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
   const [deleting, setDeleting] = useState(false);
   const [customSize, setCustomSize] = useState(false);
   const [editorVersion, setEditorVersion] = useState(0);
+  const [libraryBackground, setLibraryBackground] = useState(null);
   const draftKey = `wedding-layout:${user?._id}:${editing?._id || 'new'}`;
 
   // Local preview of the chosen file; released when it changes.
@@ -103,7 +105,7 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
     return () => URL.revokeObjectURL(url);
   }, [file]);
 
-  const previewImage = useMemo(() => fileUrl || (editing && editing.baseAssetUrl) || '', [fileUrl, editing]);
+  const previewImage = useMemo(() => libraryBackground?.url || fileUrl || editing?.baseAssetUrl || '', [fileUrl, libraryBackground, editing]);
 
   const set = (field) => (event) => setForm((f) => ({ ...f, [field]: event.target.value }));
   const setColor = (key) => (event) => setForm((f) => ({ ...f, themeColors: { ...f.themeColors, [key]: event.target.value } }));
@@ -114,6 +116,7 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
     setCustomSize(false);
     setForm(emptyForm());
     setFile(null);
+    setLibraryBackground(null);
     setErrors({});
     setServerError('');
   };
@@ -124,6 +127,7 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
     setCustomSize(false);
     setForm(fromTemplate(template));
     setFile(null);
+    setLibraryBackground(null);
     setErrors({});
     setServerError('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -144,6 +148,7 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
     }
     setErrors((e) => ({ ...e, file: undefined }));
     setFile(chosen);
+    setLibraryBackground(null);
   };
 
   const validate = () => {
@@ -176,12 +181,15 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
     setBusy(true);
     setServerError('');
     try {
-      const payload = { ...form, cardWidth: form.cardWidth || undefined, cardHeight: form.cardHeight || undefined };
+      const payload = {
+        ...form, cardWidth: form.cardWidth || undefined, cardHeight: form.cardHeight || undefined,
+        backgroundAssetId: libraryBackground?._id,
+      };
       if (editing) {
         await templateApi.updateTemplate(editing._id, payload, file);
         toast.success('Template saved.');
       } else {
-        const background = file || await makeBlankBackground(form.cardWidth, form.cardHeight, form.themeColors.primary);
+        const background = file || (libraryBackground ? null : await makeBlankBackground(form.cardWidth, form.cardHeight, form.themeColors.primary));
         await templateApi.createTemplate(payload, background);
         toast.success('Template created.');
       }
@@ -305,7 +313,7 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
           id="baseImage"
           label={editing ? 'Replace background (optional)' : 'Background image or GIF (optional)'}
           error={err('file')}
-          hint="GIF, PNG, JPG or WebP, up to 5 MB. Use at least 1000 px wide, with empty space for the text."
+          hint="GIF, PNG, JPG or WebP up to 5 MB. Uploaded artwork appears in the shared library when you save."
         >
           <input id="baseImage" type="file" accept="image/gif,image/png,image/jpeg,image/webp" onChange={pickFile} className="input file:mr-3 file:rounded file:border-0 file:bg-maroon-700 file:px-3 file:py-1.5 file:text-sm file:text-white" />
         </FormField>
@@ -319,9 +327,14 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
       <div className="space-y-4">
         <div className="card p-4 lg:sticky lg:top-4">
           <h3 className="mb-3 text-lg">Card editor</h3>
+          <SharedMedia api={templateApi} selectLabel="Use as background" disabled={busy} onSelect={(asset) => {
+            setFile(null);
+            setLibraryBackground(asset);
+          }} />
+          {libraryBackground && <p className="my-2 text-sm">Background selected from the shared library</p>}
           {form.layers === null && <CardPreview values={form} imageUrl={previewImage} label="Live preview of the invitation card" />}
           <LayerEditor key={`${draftKey}:${editorVersion}`} values={form} imageUrl={previewImage} layers={form.layers}
-            draftKey={draftKey} onUpload={templateApi.uploadLayer} onChange={(layers) => setForm((value) => ({ ...value, layers }))} />
+            draftKey={draftKey} mediaApi={templateApi} onUpload={templateApi.uploadLayer} onChange={(layers) => setForm((value) => ({ ...value, layers }))} />
         </div>
       </div>
 
@@ -353,7 +366,7 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
         danger
         busy={deleting}
         title="Delete this template?"
-        message="Its background image is removed too. Templates that family invitations still use cannot be deleted."
+        message="This removes your saved template. Shared artwork stays in the library. Templates in use by a family invitation must be reassigned first."
         confirmLabel="Delete template"
         onConfirm={confirmDelete}
         onCancel={() => setToDelete(null)}

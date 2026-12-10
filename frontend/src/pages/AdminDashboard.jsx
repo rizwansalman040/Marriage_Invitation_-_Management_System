@@ -11,6 +11,7 @@ import EmptyState from '../components/ui/EmptyState';
 import { Skeleton } from '../components/ui/Skeleton';
 import InvitationModeration from '../components/admin/InvitationModeration';
 import TemplateStudio from '../components/host/TemplateStudio';
+import SharedMedia from '../components/host/SharedMedia';
 
 const STATUS_FILTERS = [
   { value: '', label: 'All statuses' },
@@ -124,6 +125,8 @@ export default function AdminDashboard() {
           aria-current={section === 'invitations' ? 'page' : undefined} onClick={() => setSection('invitations')}>Invitations</button>
         <button type="button" className={`btn ${section === 'templates' ? 'btn-primary' : 'btn-outline'}`}
           aria-current={section === 'templates' ? 'page' : undefined} onClick={() => setSection('templates')}>Templates</button>
+        <button type="button" className={`btn ${section === 'media' ? 'btn-primary' : 'btn-outline'}`}
+          aria-current={section === 'media' ? 'page' : undefined} onClick={() => setSection('media')}>Shared media</button>
       </nav>
       {section === 'templates' && (
         <section>
@@ -133,6 +136,7 @@ export default function AdminDashboard() {
         </section>
       )}
       {section === 'invitations' && <InvitationModeration />}
+      {section === 'media' && <SharedMedia api={adminApi} />}
       {section === 'hosts' && (
       <section>
       <h1 className="text-3xl">Host administration</h1>
