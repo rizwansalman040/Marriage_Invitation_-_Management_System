@@ -10,6 +10,7 @@ export default function SharedMedia({ api, onSelect, selectLabel, disabled = fal
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
+  const [loadFailed, setLoadFailed] = useState(false);
   const [pending, setPending] = useState('');
   const [toDelete, setToDelete] = useState(null);
   useEffect(() => {
@@ -17,10 +18,14 @@ export default function SharedMedia({ api, onSelect, selectLabel, disabled = fal
     let active = true;
     setResult(null);
     setError('');
+    setLoadFailed(false);
     api.listMedia({ view, page, limit: 12, kind }).then((data) => {
       if (active) setResult(data);
     }).catch((err) => {
-      if (active) setError(getErrorMessage(err));
+      if (active) {
+        setError(getErrorMessage(err));
+        setLoadFailed(true);
+      }
     });
     return () => { active = false; };
   }, [api, open, page, revision, view, kind, refresh]);
@@ -60,7 +65,11 @@ export default function SharedMedia({ api, onSelect, selectLabel, disabled = fal
               {api.deleteMedia && <option value="all">All shared artwork</option>}
             </select>
           </label>
-          {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+          {error && <div className="space-y-2">
+            <p role="alert" className="text-sm text-red-700">{error}</p>
+            {loadFailed && <button type="button" className="btn btn-outline btn-sm"
+              onClick={() => setRevision((value) => value + 1)}>Try again</button>}
+          </div>}
           {!result && !error && <p role="status" className="text-sm">Loading artwork…</p>}
           {result?.assets.length === 0 && <p className="text-sm text-stone-600">No artwork in this view.</p>}
           <ul className="grid grid-cols-2 gap-2">
