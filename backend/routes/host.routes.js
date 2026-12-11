@@ -35,6 +35,7 @@ router.get('/media', validate(paginationRules), media.list);
 router.put('/media/:id/hidden', validate(templateIdRules), media.hide);
 router.delete('/media/:id/hidden', validate(templateIdRules), media.restore);
 router.get('/templates/:id', validate(templateIdRules), templates.getTemplate);
+router.get('/templates/:id/gif-download', validate(templateIdRules), templates.getGifDownload);
 router.put('/templates/:id', uploadBaseImage, validate(templateIdRules, templateRules(true)), templates.updateTemplate);
 router.delete('/templates/:id', validate(templateIdRules), templates.deleteTemplate);
 

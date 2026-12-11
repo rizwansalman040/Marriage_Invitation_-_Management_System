@@ -6,7 +6,7 @@ const AppError = require('../utils/AppError');
 const { buildInviteLink } = require('../utils/serializers');
 
 // Bump when the layout below changes so every card is rebuilt once.
-const LAYOUT_VERSION = 'v2';
+const LAYOUT_VERSION = 'v3';
 const CARD_WIDTH = 1000; // base is limited to this width (never upscaled)
 const TEXT_WIDTH = 880; // overlay text wraps inside this width
 const DEFAULT_COLORS = {
@@ -238,18 +238,56 @@ function buildCardUrl(template, familyHeadName, inviteLink) {
     layers.push(textLayer(spec('guest', familyHeadName, colors.accent)));
   }
 
-  const chain = [
+  const background = [
     sized ? `c_fill,w_${cardWidth},h_${cardHeight}` : `c_limit,w_${CARD_WIDTH}`,
-    'e_brightness:-20', // slightly darkens the base so light text stays readable
-    ...layers,
+    'e_brightness:-20',
+  ];
+  const closing = [
     ...(inviteLink ? [
       textLayer({ text: 'Open this link to confirm your family', family: 'Arial', styles: ['bold'], size: Math.round(27 * scale), color: colors.text, gravity: 'south', y: Math.round(62 * scale), width: textWidth }),
       textLayer({ text: inviteLink, family: 'Arial', styles: [], size: Math.round(19 * scale), color: colors.text, gravity: 'south', y: Math.round(24 * scale), width: textWidth, maxLength: 512 }),
     ] : []),
     'f_gif',
-  ].join('/');
+  ];
 
+  // Cloudinary uses the base asset's frames. A GIF over a still base is flattened.
+  // Promote the first GIF to the base and put the card background below it.
+  const gifIndex = custom && !/\.gif$/i.test(rest)
+    ? template.layers.findIndex((layer) => layer.kind === 'gif' && layer.url?.startsWith(prefix))
+    : -1;
+  const backgroundId = template.basePublicId ||
+    /^(?:v\d+\/)?([\w./-]+)\.(?:png|webp|jpe?g)$/i.exec(rest)?.[1];
+  if (gifIndex >= 0 && backgroundId && /^[\w./-]+$/.test(backgroundId)) {
+    const gif = template.layers[gifIndex];
+    const width = Math.round(cardWidth * gif.width / 100);
+    const height = Math.round(cardHeight * gif.height / 100);
+    const x = Math.round(cardWidth * (gif.x - 50) / 100);
+    const y = Math.round(cardHeight * (gif.y - 50) / 100);
+    const rotation = Math.round(gif.rotation);
+    const before = renderLayers(template.layers.slice(0, gifIndex), fields, cardWidth, cardHeight);
+    const after = renderLayers(template.layers.slice(gifIndex + 1), fields, cardWidth, cardHeight);
+    if (!template.layers.some((layer) => layer.field === 'guest')) after.push(layers.at(-1));
+    const animation = [
+      `c_fit,w_${width},h_${height}`,
+      ...(rotation ? [`a_${rotation}`] : []),
+      `u_${backgroundId.replaceAll('/', ':')}`,
+      ...background,
+      ...before,
+      `fl_layer_apply,g_center,x_${x},y_${y}`,
+      ...after,
+      ...closing,
+    ].join('/');
+    return `${prefix}${animation}/${gif.url.slice(prefix.length)}`;
+  }
+
+  const chain = [...background, ...layers, ...closing].join('/');
   return `${prefix}${chain}/${rest}`;
+}
+
+function buildTemplateGifDownload(template) {
+  const transformed = buildCardUrl(template, 'Sample Family');
+  if (!transformed || transformed === template.baseAssetUrl) return '';
+  return transformed.replace('/f_gif/', '/f_gif,fl_attachment:invitation-template/');
 }
 
 /**
@@ -278,14 +316,18 @@ async function ensureCard(invite, template, { force = false } = {}) {
     });
     invite.gifUrl = card.secure_url;
     invite.cardPublicId = card.public_id;
-  } catch {
-    throw new AppError('The invitation card could not be generated. Please try again.', 502, { code: 'CARD_RENDER_FAILED' });
+  } catch (err) {
+    const reason = (err && (err.message || (err.error && err.error.message))) || 'unknown error';
+    // eslint-disable-next-line no-console
+    console.error('[cloudinary] card generation failed:', reason, '\nSource URL:', source);
+    throw new AppError(`The invitation card could not be generated (${reason}).`, 502, { code: 'CARD_RENDER_FAILED' });
   }
   invite.cardFingerprint = fingerprint;
   return true;
 }
 
 module.exports = {
+  buildTemplateGifDownload,
   buildCardUrl,
   computeFingerprint,
   ensureCard,

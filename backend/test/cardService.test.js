@@ -23,7 +23,7 @@ require.cache[serializersModule] = {
   exports: { buildInviteLink: (token) => `https://weddings.example/invite/${token}` },
 };
 
-const { ensureCard, buildCardUrl, computeFingerprint } = require('../services/cardService');
+const { ensureCard, buildCardUrl, buildTemplateGifDownload, computeFingerprint } = require('../services/cardService');
 const { parseLayout } = require('../utils/cardLayout');
 const Template = require('../models/Template');
 const template = {
@@ -33,6 +33,31 @@ const template = {
   groomName: 'Robin',
   eventTitle: 'Wedding reception',
 };
+
+test('a template GIF downloads as artwork without an active family invitation', () => {
+  const url = buildTemplateGifDownload(template);
+  assert.match(url, /Sample%20Family/);
+  assert.match(url, /\/f_gif,fl_attachment:invitation-template\//);
+  assert.doesNotMatch(url, /confirm%20your%20family|weddings\.example/);
+  assert.equal(buildTemplateGifDownload({ ...template, baseAssetUrl: 'https://example.com/no-cloudinary.png' }), '');
+});
+
+test('a GIF layer on a still background becomes the animated base without changing text order', () => {
+  const gifUrl = 'https://res.cloudinary.com/demo/image/upload/v2/animated.gif';
+  const text = (value) => ({
+    kind: 'text', field: '', text: value, font: 'Arial', size: 4, color: '#ffffff',
+    x: 50, y: 55, width: 90, rotation: 0,
+  });
+  const stillTemplate = {
+    ...template, baseAssetUrl: template.baseAssetUrl.replace('.gif', '.png'),
+    cardWidth: 400, cardHeight: 600,
+    layers: [text('Behind'), { kind: 'gif', publicId: 'animated', url: gifUrl, width: 25, height: 20, x: 37.5, y: 57, rotation: 0 }, text('Above')],
+  };
+  const url = buildTemplateGifDownload(stillTemplate);
+  assert.match(url, /\/c_fit,w_100,h_120\/u_background\/c_fill,w_400,h_600\//);
+  assert.match(url, /Behind.*fl_layer_apply,g_center,x_-50,y_42.*Above/);
+  assert.ok(url.endsWith('/v2/animated.gif'));
+});
 
 test('saved layers render in order with responsive coordinates and personalized text', () => {
   const owner = '507f1f77bcf86cd799439011';

@@ -17,6 +17,7 @@ router.use(authenticate, requireRole('admin'));
 router.get('/hosts', validate(adminListHostsRules), listHosts);
 router.get('/dashboard', getSummary);
 router.get('/templates', validate(paginationRules), templates.listTemplates);
+router.get('/templates/:id/gif-download', validate(templateIdRules), templates.getGifDownload);
 router.post('/templates', uploadBaseImage, validate(templateRules(false)), templates.createTemplate);
 router.put('/templates/:id', uploadBaseImage, validate(templateIdRules, templateRules(true)), templates.updateTemplate);
 router.delete('/templates/:id', validate(templateIdRules), templates.deleteTemplate);

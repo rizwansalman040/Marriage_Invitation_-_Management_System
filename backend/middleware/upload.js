@@ -15,7 +15,8 @@ const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: MAX_BYTES, files: 1, fields: 30, fieldSize: 20 * 1024 },
   fileFilter(req, file, cb) {
-    if (ALLOWED_MIME.includes(file.mimetype)) return cb(null, true);
+    if (ALLOWED_MIME.includes(file.mimetype) ||
+        (file.mimetype === 'application/octet-stream' && /\.gif$/i.test(file.originalname))) return cb(null, true);
     return cb(new AppError('Only GIF, PNG, JPG and WebP images are allowed.', 400, { code: 'BAD_FILE_TYPE' }));
   },
 });
