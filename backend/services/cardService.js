@@ -3,6 +3,7 @@
 const crypto = require('crypto');
 const cloudinary = require('../config/cloudinary');
 const AppError = require('../utils/AppError');
+const { deleteAsset } = require('./uploadService');
 const { buildInviteLink } = require('../utils/serializers');
 
 // Bump when the layout below changes so every card is rebuilt once.
@@ -287,6 +288,48 @@ function buildTemplateGifDownload(template) {
 }
 
 /**
+ * Makes sure the template's downloadable sample GIF exists on Cloudinary and is
+ * up to date. The GIF is rendered once, stored, and reused until the template changes.
+ * Mutates the template (document) and reports whether it changed, so the caller can save it.
+ *
+ * @param {object} template - Template document (needs _id, host, export* fields).
+ * @returns {Promise<boolean>} True when exportGifUrl/PublicId/Fingerprint were updated.
+ */
+async function ensureTemplateGif(template) {
+  const fingerprint = computeFingerprint(template, 'Sample Family');
+  if (template.exportGifUrl && template.exportGifPublicId && template.exportGifFingerprint === fingerprint) return false;
+  const source = buildCardUrl(template, 'Sample Family');
+  if (!source || source === template.baseAssetUrl) {
+    throw new AppError('Replace the template background before exporting this template as a GIF.', 400, { code: 'CARD_BACKGROUND_REQUIRED' });
+  }
+  let card;
+  try {
+    card = await cloudinary.uploader.upload(source, {
+      public_id: `wedding-invitations/template-exports/${template.host}/${template._id}-${crypto.randomUUID()}`,
+      resource_type: 'image',
+      format: 'gif',
+      overwrite: false,
+    });
+  } catch (err) {
+    const reason = (err && (err.message || (err.error && err.error.message))) || 'unknown error';
+    // eslint-disable-next-line no-console
+    console.error('[cloudinary] template GIF export failed:', reason, '\nSource URL:', source);
+    throw new AppError(`The template GIF could not be generated (${reason}).`, 502, { code: 'CARD_RENDER_FAILED' });
+  }
+  const previous = template.exportGifPublicId;
+  template.exportGifUrl = card.secure_url;
+  template.exportGifPublicId = card.public_id;
+  template.exportGifFingerprint = fingerprint;
+  if (previous) await deleteAsset(previous);
+  return true;
+}
+
+/** Turns a stored Cloudinary GIF URL into a link that forces a file download. */
+function toDownloadUrl(url) {
+  return String(url || '').replace('/image/upload/', '/image/upload/fl_attachment:invitation-template/');
+}
+
+/**
  * Makes sure an invite's cached card matches its inputs. Rebuilds only when the
  * head name or the template (or its look) changed, or when forced.
  * Mutates the invite (document or plain object) and reports whether it changed.
@@ -324,6 +367,8 @@ async function ensureCard(invite, template, { force = false } = {}) {
 
 module.exports = {
   buildTemplateGifDownload,
+  ensureTemplateGif,
+  toDownloadUrl,
   buildCardUrl,
   computeFingerprint,
   ensureCard,

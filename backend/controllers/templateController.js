@@ -12,7 +12,7 @@ const env = require('../config/env');
 const mongoose = require('mongoose');
 const MediaAsset = require('../models/MediaAsset');
 const { registerMedia, importExistingMedia, saveWithMedia } = require('../services/mediaLibrary');
-const { buildTemplateGifDownload } = require('../services/cardService');
+const { ensureTemplateGif, toDownloadUrl } = require('../services/cardService');
 
 const SIMPLE_FIELDS = ['brideName', 'groomName', 'eventTitle', 'venue', 'eventDate', 'fontStyle', 'eventTime', 'mapUrl', 'cardWidth', 'cardHeight'];
 const COLOR_KEYS = ['primary', 'secondary', 'accent', 'text', 'background'];
@@ -173,6 +173,7 @@ const deleteTemplate = asyncHandler(async (req, res) => {
 
   await importExistingMedia();
   await template.deleteOne();
+  await deleteAsset(template.exportGifPublicId);
   res.json({ success: true, message: 'Template deleted.' });
 });
 
@@ -196,11 +197,20 @@ const uploadLayer = asyncHandler(async (req, res) => {
 });
 
 const getGifDownload = asyncHandler(async (req, res) => {
-  const template = await Template.findOne({ _id: req.params.id, host: req.user.id }).lean();
+  const template = await Template.findOne({ _id: req.params.id, host: req.user.id });
   if (!template) throw new AppError('Template not found.', 404, { code: 'NOT_FOUND' });
-  const url = buildTemplateGifDownload(template);
-  if (!url) throw new AppError('Replace the template background before exporting this template as a GIF.', 400);
-  res.set('Cache-Control', 'no-store').json({ url });
+  // Render the GIF once, store it on Cloudinary, and reuse it until the template changes.
+  const changed = await ensureTemplateGif(template);
+  if (changed) {
+    await Template.updateOne({ _id: template._id }, {
+      $set: {
+        exportGifUrl: template.exportGifUrl,
+        exportGifPublicId: template.exportGifPublicId,
+        exportGifFingerprint: template.exportGifFingerprint,
+      },
+    });
+  }
+  res.set('Cache-Control', 'no-store').json({ url: toDownloadUrl(template.exportGifUrl) });
 });
 
 module.exports = { listTemplates, getTemplate, createTemplate, updateTemplate, deleteTemplate, uploadLayer, getGifDownload };

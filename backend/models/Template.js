@@ -65,6 +65,10 @@ const templateSchema = new mongoose.Schema(
     // assets that are not owned by this account, so they are never "destroyed".
     basePublicId: { type: String, default: '', trim: true },
     rsvpDeadline: { type: Date, set: normalizeDeadline },
+    // Cached "Download template GIF" export stored on Cloudinary (rebuilt when the look changes).
+    exportGifUrl: { type: String, default: '' },
+    exportGifPublicId: { type: String, default: '' },
+    exportGifFingerprint: { type: String, default: '' },
   },
   { timestamps: true }
 );
