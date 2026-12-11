@@ -7,7 +7,7 @@ const FamilyInvite = require('../models/FamilyInvite');
 const { cleanText } = require('../utils/sanitize');
 
 const HEX_COLOR = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
-const TOKEN_PATTERN = /^[a-f0-9]{48}$/;
+const TOKEN_PATTERN = /^(?:[a-f0-9]{48}|[A-Za-z0-9_]{1,40}-[a-f0-9]{12})$/;
 const PHONE_PATTERN = /^[0-9+()\-\s]*$/;
 
 // ---------------------------------------------------------------------------

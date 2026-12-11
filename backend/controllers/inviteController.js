@@ -7,6 +7,7 @@ const asyncHandler = require('../utils/asyncHandler');
 const { parsePagination, pageMeta } = require('../utils/pagination');
 const { escapeRegex } = require('../utils/sanitize');
 const { toInviteDTO } = require('../utils/serializers');
+const { makeInviteToken } = require('../utils/inviteToken');
 const { ensureCard } = require('../services/cardService');
 const { deleteAsset } = require('../services/uploadService');
 
@@ -101,6 +102,7 @@ const createInvite = asyncHandler(async (req, res) => {
     host: req.user.id,
     template: template._id,
     familyHeadName,
+    inviteToken: makeInviteToken(familyHeadName),
     phone: phone || '',
   });
   await ensureCard(invite, template);

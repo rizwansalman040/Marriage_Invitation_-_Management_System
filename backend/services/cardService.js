@@ -6,7 +6,7 @@ const AppError = require('../utils/AppError');
 const { buildInviteLink } = require('../utils/serializers');
 
 // Bump when the layout below changes so every card is rebuilt once.
-const LAYOUT_VERSION = 'v3';
+const LAYOUT_VERSION = 'v4';
 const CARD_WIDTH = 1000; // base is limited to this width (never upscaled)
 const TEXT_WIDTH = 880; // overlay text wraps inside this width
 const DEFAULT_COLORS = {
@@ -234,9 +234,6 @@ function buildCardUrl(template, familyHeadName, inviteLink) {
     textLayer(spec('date', [formatEventDate(template.eventDate), template.eventTime].filter(Boolean).join(' at '), colors.text)),
     textLayer(spec('venue', template.venue, colors.text)),
   ].filter(Boolean);
-  if (custom && !template.layers.some((layer) => layer.field === 'guest')) {
-    layers.push(textLayer(spec('guest', familyHeadName, colors.accent)));
-  }
 
   const background = [
     sized ? `c_fill,w_${cardWidth},h_${cardHeight}` : `c_limit,w_${CARD_WIDTH}`,
@@ -266,7 +263,6 @@ function buildCardUrl(template, familyHeadName, inviteLink) {
     const rotation = Math.round(gif.rotation);
     const before = renderLayers(template.layers.slice(0, gifIndex), fields, cardWidth, cardHeight);
     const after = renderLayers(template.layers.slice(gifIndex + 1), fields, cardWidth, cardHeight);
-    if (!template.layers.some((layer) => layer.field === 'guest')) after.push(layers.at(-1));
     const animation = [
       `c_fit,w_${width},h_${height}`,
       ...(rotation ? [`a_${rotation}`] : []),
