@@ -12,6 +12,7 @@ const env = {
 };
 require.cache[require.resolve('../config/env')] = { loaded: true, exports: env };
 const commands = [];
+let requestError;
 class Command {
   constructor(input) { this.input = input; }
 }
@@ -22,7 +23,10 @@ require.cache[require.resolve('@aws-sdk/client-s3')] = { exports: {
       assert.equal(options.region, 'auto');
       assert.equal(options.credentials.accessKeyId, env.CLOUDINARY_API_KEY);
     }
-    async send(command) { commands.push(command.input); }
+    async send(command) {
+      if (requestError) throw requestError;
+      commands.push(command.input);
+    }
   },
   PutObjectCommand: Command,
   DeleteObjectCommand: Command,
@@ -50,6 +54,23 @@ test('a GIF upload uses the R2 bucket and registers a stable public URL', async 
   assert.deepEqual(commands[0].Body, gif);
   await deleteStoredAsset(asset.publicId);
   assert.equal(commands[1].Key, asset.publicId);
+  try {
+    for (const [name, guidance] of [
+      ['AccessDenied', /Object Read & Write/],
+      ['InvalidAccessKeyId', /active R2 token/],
+      ['SignatureDoesNotMatch', /same R2 token/],
+    ]) {
+      requestError = Object.assign(new Error('private provider diagnostics'), { name });
+      await assert.rejects(storage.put(key, gif, 'image/gif'), (error) => {
+        assert.equal(error.code, 'R2_CREDENTIALS');
+        assert.match(error.message, guidance);
+        assert.doesNotMatch(error.message, /private provider diagnostics/);
+        return true;
+      });
+    }
+  } finally {
+    requestError = undefined;
+  }
 });
 
 test('R2 card rendering preserves GIF motion over a still background', async () => {

@@ -13,6 +13,12 @@ const isR2Key = (key) => typeof key === 'string' && /^r2\/wedding-invitations\/[
 const owns = (key, url) => isR2Key(key) && Boolean(publicBase) && url === `${publicBase}/${key}`;
 let client;
 
+const credentialErrors = new Map([
+  ['AccessDenied', 'R2 denied access. Give the R2 token Object Read & Write permission for the bucket in R2_BUCKET.'],
+  ['InvalidAccessKeyId', 'R2 rejected the Access Key ID. Check that it belongs to an active R2 token in the configured Cloudflare account.'],
+  ['SignatureDoesNotMatch', 'R2 rejected the request signature. Copy the Access Key ID and Secret Access Key from the same R2 token into the backend settings.'],
+]);
+
 function configuration() {
   const missing = [];
   if (!/^[a-f0-9]{32}$/i.test(accountId || '')) missing.push('R2_ACCOUNT_ID');
@@ -35,9 +41,9 @@ async function request(method, params) {
   try {
     return await client.send(new sdk[method]({ Bucket, ...params }), { abortSignal: AbortSignal.timeout(20000) });
   } catch (error) {
-    const guidance = ['AccessDenied', 'InvalidAccessKeyId', 'SignatureDoesNotMatch'].includes(error.name)
-      ? 'Check that the R2 credentials grant access to this bucket.'
-      : error.name === 'NoSuchBucket' ? 'Check the configured R2 bucket name.'
+    const credentialMessage = credentialErrors.get(error.name);
+    if (credentialMessage) throw new AppError(credentialMessage, 502, { code: 'R2_CREDENTIALS' });
+    const guidance = error.name === 'NoSuchBucket' ? 'Check the configured R2 bucket name.'
         : 'Check the Cloudflare R2 connection and try again.';
     throw new AppError(`Cloudflare R2 couldn’t complete the file request. ${guidance}`, 502, { code: 'R2_REQUEST_FAILED' });
   }
