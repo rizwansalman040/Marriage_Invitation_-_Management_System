@@ -9,8 +9,7 @@
  *
  * Safety:
  *  - Refuses to run when NODE_ENV=production unless ALLOW_SEED=true.
- *  - Only ever touches the three seeded accounts and their own templates and
- *    invites, so it never deletes real users' data and is safe to re-run.
+ *  - Existing accounts and their data are preserved on subsequent runs.
  *  - In production the passwords are random (printed once); in development
  *    they are fixed, well-known demo passwords.
  *
@@ -45,24 +44,18 @@ function pickPassword(devPassword) {
 }
 
 /**
- * Creates or updates a seeded user (matched by email).
+ * Creates a seed account if that email is still unused.
  *
  * @param {{name: string, email: string, role: string, password: string}} spec
- * @returns {Promise<import('mongoose').Document>} The saved user.
+ * @returns {Promise<{user: import('mongoose').Document, created: boolean}>}
  */
 async function upsertUser({ name, email, role, password }) {
-  const passwordHash = await User.hashPassword(password);
-  let user = await User.findOne({ email });
-  if (!user) {
-    user = new User({ name, email, role, status: 'approved', passwordHash });
-  } else {
-    user.name = name;
-    user.role = role;
-    user.status = 'approved';
-    user.passwordHash = passwordHash;
-  }
-  await user.save();
-  return user;
+  const result = await User.findOneAndUpdate(
+    { email },
+    { $setOnInsert: { name, email, role, status: 'approved', passwordHash: await User.hashPassword(password), createdAt: new Date(), updatedAt: new Date() } },
+    { upsert: true, new: true, runValidators: true, includeResultMetadata: true, timestamps: false },
+  );
+  return { user: result.value, created: !result.lastErrorObject.updatedExisting };
 }
 
 /**
@@ -97,15 +90,24 @@ async function main() {
   ];
 
   const users = [];
+  const newCredentials = [];
   for (const spec of credentials) {
-    users.push(await upsertUser(spec));
+    const result = await upsertUser(spec);
+    users.push(result);
+    if (result.created) newCredentials.push(spec);
   }
-  const [, host1, host2] = users; // users[0] is the admin
-
-  // Remove only the previous sample data of the two seeded hosts (idempotent re-runs).
-  const hostIds = [host1._id, host2._id];
-  await FamilyInvite.deleteMany({ host: { $in: hostIds } });
-  await Template.deleteMany({ host: { $in: hostIds } });
+  if (newCredentials.length) {
+    console.log('Login credentials for newly created accounts:');
+    newCredentials.forEach((c) => console.log(`  ${c.role.padEnd(5)}  ${c.email.padEnd(22)}  ${c.password}`));
+  }
+  const [, firstHost, secondHost] = users;
+  if (!firstHost.created || !secondHost.created) {
+    console.log('Existing accounts were preserved. Sample data is created only when both demo hosts are new.');
+    await mongoose.disconnect();
+    return;
+  }
+  const { user: host1 } = firstHost;
+  const { user: host2 } = secondHost;
 
   const now = Date.now();
 
@@ -229,10 +231,6 @@ async function main() {
 
   // ---- Report -------------------------------------------------------------
   console.log('\nSeed complete.\n');
-  console.log('Login credentials (the admin has no link in the UI; open /admin directly):');
-  credentials.forEach((c) => {
-    console.log(`  ${c.role.padEnd(5)}  ${c.email.padEnd(22)}  ${c.password}`);
-  });
   if (env.isProd) {
     console.log('\nProduction run: these random passwords are shown ONCE. Store them now.');
   }

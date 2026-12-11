@@ -141,7 +141,7 @@ export default function AdminDashboard() {
       <section>
       <h1 className="text-3xl">Host administration</h1>
       <p className="mt-1 text-sm text-stone-600">
-        Review host registrations and manage account access.
+        New registrations appear under Pending. Already approved hosts can be blocked here.
       </p>
       {summary && (
         <dl className="mt-6 grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
@@ -155,6 +155,12 @@ export default function AdminDashboard() {
       )}
 
       <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+        <button type="button" className="btn btn-outline" aria-pressed={status === 'pending'} onClick={() => {
+          setSearchInput('');
+          setQ('');
+          setPage(1);
+          setStatus('pending');
+        }}>Pending approvals{summary ? ` (${summary.pending})` : ''}</button>
         <div className="flex-1">
           <label htmlFor="host-search" className="sr-only">Search hosts</label>
           <input id="host-search" type="search" className="input" placeholder="Search by name or email" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />
@@ -181,17 +187,18 @@ export default function AdminDashboard() {
             {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-14" />)}
           </div>
         ) : data.hosts.length === 0 ? (
-          <EmptyState title="No hosts found" text="Hosts appear here after they register. Try clearing the search or filter." />
+          <EmptyState title={status === 'pending' && !q ? 'No hosts waiting for approval' : 'No hosts found'}
+            text={status === 'pending' && !q ? 'New signups will appear here with an Approve button.' : 'Try clearing the search or filter.'} />
         ) : (
           <div className="card overflow-x-auto">
-            <table className="w-full min-w-[720px] text-left text-sm">
+            <table className="w-full text-left text-sm">
               <thead className="border-b border-ivory-300 bg-ivory-50 text-xs uppercase tracking-wide text-stone-600">
                 <tr>
                   <th scope="col" className="px-4 py-3">Host</th>
                   <th scope="col" className="px-4 py-3">Status</th>
-                  <th scope="col" className="px-4 py-3">Registered</th>
-                  <th scope="col" className="px-4 py-3 text-right">Invites</th>
-                  <th scope="col" className="px-4 py-3 text-right">Guests</th>
+                  <th scope="col" className="hidden px-4 py-3 xl:table-cell">Registered</th>
+                  <th scope="col" className="hidden px-4 py-3 text-right xl:table-cell">Invites</th>
+                  <th scope="col" className="hidden px-4 py-3 text-right xl:table-cell">Guests</th>
                   <th scope="col" className="px-4 py-3 text-right">Actions</th>
                 </tr>
               </thead>
@@ -200,12 +207,17 @@ export default function AdminDashboard() {
                   <tr key={host._id} className="border-b border-ivory-200 last:border-0">
                     <td className="px-4 py-3">
                       <div className="font-medium text-stone-900">{host.name}</div>
-                      <div className="text-xs text-stone-500">{host.email}</div>
+                      <div className="break-all text-xs text-stone-500">{host.email}</div>
+                      <details className="mt-1 text-xs text-stone-600 xl:hidden">
+                        <summary className="cursor-pointer">Host details</summary>
+                        <p>Registered {formatShortDate(host.createdAt)}</p>
+                        <p>{host.inviteCount} invitations · {host.participantCount} guests</p>
+                      </details>
                     </td>
                     <td className="px-4 py-3"><StatusBadge status={host.status} /></td>
-                    <td className="px-4 py-3 text-stone-600">{formatShortDate(host.createdAt)}</td>
-                    <td className="px-4 py-3 text-right tabular-nums">{host.inviteCount}</td>
-                    <td className="px-4 py-3 text-right tabular-nums">{host.participantCount}</td>
+                    <td className="hidden px-4 py-3 text-stone-600 xl:table-cell">{formatShortDate(host.createdAt)}</td>
+                    <td className="hidden px-4 py-3 text-right tabular-nums xl:table-cell">{host.inviteCount}</td>
+                    <td className="hidden px-4 py-3 text-right tabular-nums xl:table-cell">{host.participantCount}</td>
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap justify-end gap-2">
                         {host.status !== 'approved' && host.status !== 'deleted' && (
