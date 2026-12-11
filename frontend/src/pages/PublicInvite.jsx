@@ -62,6 +62,14 @@ export default function PublicInvite() {
   const { invite, event } = state;
   useDocumentTitle(invite ? `Invitation for ${invite.familyHeadName}` : 'Your invitation');
 
+  const inviteReady = Boolean(invite);
+  useEffect(() => {
+    if (inviteReady && window.location.hash === '#rsvp-heading') {
+      headingRef.current?.scrollIntoView({ block: 'start' });
+      headingRef.current?.focus({ preventScroll: true });
+    }
+  }, [inviteReady, inviteToken]);
+
   const hydrate = useCallback((rsvp) => {
     if (rsvp.status === 'declined') setMode('declined');
     else if (rsvp.status === 'confirmed' && rsvp.mode === 'quick') {

@@ -1,6 +1,7 @@
 import { api } from './axios';
 
 const data = (promise) => promise.then((response) => response.data);
+const uploadOptions = { timeout: 90000 };
 
 export const authApi = {
   register: (values) => data(api.post('/auth/register', values)),
@@ -10,6 +11,7 @@ export const authApi = {
 };
 
 export const adminApi = {
+  getTemplateGif: (id) => data(api.get(`/admin/templates/${id}/gif-download`)),
   listMedia: (params) => data(api.get('/admin/media', { params })),
   hideMedia: (id) => data(api.put(`/admin/media/${id}/hidden`)),
   restoreMedia: (id) => data(api.delete(`/admin/media/${id}/hidden`)),
@@ -25,7 +27,7 @@ export const adminApi = {
   createTemplate: (values, file) => data(api.post('/admin/templates', buildTemplateFormData(values, file))),
   updateTemplate: (id, values, file) => data(api.put(`/admin/templates/${id}`, buildTemplateFormData(values, file))),
   deleteTemplate: (id) => data(api.delete(`/admin/templates/${id}`)),
-  uploadLayer: (file, kind) => data(api.post('/admin/layer-media', buildTemplateFormData({ kind }, file))),
+  uploadLayer: (file, kind) => data(api.post('/admin/layer-media', buildTemplateFormData({ kind }, file), uploadOptions)),
 };
 
 /**
@@ -60,20 +62,21 @@ function saveBlob(blob, filename) {
 }
 
 export const hostApi = {
+  getTemplateGif: (id) => data(api.get(`/host/templates/${id}/gif-download`)),
   excelStatus: () => data(api.get('/host/excel')),
   connectExcel: () => data(api.post('/host/excel')),
   disconnectExcel: () => data(api.delete('/host/excel')),
   listMedia: (params) => data(api.get('/host/media', { params })),
   hideMedia: (id) => data(api.put(`/host/media/${id}/hidden`)),
   restoreMedia: (id) => data(api.delete(`/host/media/${id}/hidden`)),
-  uploadLayer: (file, kind) => data(api.post('/host/layer-media', buildTemplateFormData({ kind }, file))),
+  uploadLayer: (file, kind) => data(api.post('/host/layer-media', buildTemplateFormData({ kind }, file), uploadOptions)),
   listTemplates: (params) => data(api.get('/host/templates', { params })),
   createTemplate: (values, file) => data(api.post('/host/templates', buildTemplateFormData(values, file))),
   updateTemplate: (id, values, file) => data(api.put(`/host/templates/${id}`, buildTemplateFormData(values, file))),
   deleteTemplate: (id) => data(api.delete(`/host/templates/${id}`)),
 
   listInvites: (params) => data(api.get('/host/invites', { params })),
-  createInvite: (values) => data(api.post('/host/invites', values)),
+  createInvite: (values) => data(api.post('/host/invites', values, uploadOptions)),
   updateInvite: (id, values) => data(api.put(`/host/invites/${id}`, values)),
   deleteInvite: (id) => data(api.delete(`/host/invites/${id}`)),
   regenerateCard: (id) => data(api.post(`/host/invites/${id}/regenerate-card`)),

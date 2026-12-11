@@ -135,7 +135,7 @@ export default function FamilyCard({ invite, onChange, onDelete }) {
               </div>
               <div className="flex flex-wrap gap-2">
                 <CardActions invite={invite} />
-                <a className="btn btn-outline btn-sm" href={invite.inviteLink} target="_blank" rel="noopener noreferrer">Open as guest</a>
+                <a className="btn btn-outline btn-sm" href={`${invite.inviteLink}#rsvp-heading`} target="_blank" rel="noopener noreferrer">Open guest RSVP form</a>
                 <button type="button" className="btn btn-outline btn-sm" onClick={regenerate} disabled={busy === 'card'}>
                   {busy === 'card' && <Spinner />}Regenerate card
                 </button>

@@ -42,6 +42,7 @@ export default function CardActions({ invite }) {
   if (!invite.gifUrl) return null;
   const canShare = file && navigator.canShare?.({ files: [file], text: caption });
   const canExportFrame = invite.hasStoredCard && /^https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\//.test(invite.gifUrl);
+  const gifDownload = canExportFrame ? invite.gifUrl.replace('/image/upload/', '/image/upload/fl_attachment:invitation/') : '';
 
   async function exportFrame(format) {
     setExporting(format);
@@ -70,9 +71,10 @@ export default function CardActions({ invite }) {
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap gap-2">
+        {gifDownload ? <a className="btn btn-outline btn-sm" href={gifDownload} download="invitation.gif" rel="noreferrer">Download GIF</a> :
         <button type="button" className="btn btn-outline btn-sm" disabled={!file} onClick={() => saveCard(file, file.name)}>
           {file?.type === 'image/gif' ? 'Download GIF' : 'Download card'}
-        </button>
+        </button>}
         {canExportFrame && ['PNG', 'PDF'].map((format) => (
           <button key={format} type="button" className="btn btn-outline btn-sm" disabled={Boolean(exporting)} onClick={() => exportFrame(format)}>
             {exporting === format ? `Preparing ${format}…` : `Download ${format}`}
@@ -84,7 +86,7 @@ export default function CardActions({ invite }) {
           <a className="btn btn-emerald btn-sm" href={whatsappUrl(caption)} target="_blank" rel="noreferrer">Open WhatsApp with caption</a>
         )}
       </div>
-      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      {error && !gifDownload && <p role="alert" className="text-sm text-red-700">{error}</p>}
       {!error && !file && <p role="status" className="text-sm">Preparing the card file…</p>}
       {file && !canShare && <p className="text-xs text-stone-600">Download the card and attach it to the WhatsApp message.</p>}
     </div>

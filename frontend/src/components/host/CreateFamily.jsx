@@ -98,7 +98,8 @@ export default function CreateFamily({ templates, initialTemplateId, onCreated, 
                 <input id="new-link" readOnly value={created.inviteLink} className="input" onFocus={(e) => e.target.select()} />
                 <button type="button" className="btn btn-primary" onClick={copyLink}>Copy</button>
               </div>
-              <a className="btn btn-outline btn-sm mt-2" href={created.inviteLink} target="_blank" rel="noreferrer">Open RSVP page</a>
+              <p className="mt-2 text-sm">Share this link with {created.familyHeadName}. It opens the guest page where they can enter their name and add family members.</p>
+              <a className="btn btn-outline btn-sm mt-2" href={`${created.inviteLink}#rsvp-heading`} target="_blank" rel="noreferrer">Open guest RSVP form</a>
             </div>
             <CardActions invite={created} />
             <button type="button" className="btn btn-outline btn-sm" onClick={onOpenExcel}>Connect RSVP list to Excel</button>

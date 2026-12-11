@@ -7,6 +7,7 @@ import CardPreview from './CardPreview';
 import LayerEditor from './LayerEditor';
 import SharedMedia from './SharedMedia';
 import GifUpload from './GifUpload';
+import TemplateGifDownload, { startTemplateGifDownload } from './TemplateGifDownload';
 import { useAuth } from '../../context/AuthContext';
 import FormField from '../ui/FormField';
 import Spinner from '../ui/Spinner';
@@ -94,6 +95,7 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
   const [editorVersion, setEditorVersion] = useState(0);
   const [libraryBackground, setLibraryBackground] = useState(null);
   const [mediaRefresh, setMediaRefresh] = useState(0);
+  const [gifUploading, setGifUploading] = useState(false);
   const [savedTemplate, setSavedTemplate] = useState(null);
   const draftKey = `wedding-layout:${user?._id}:${editing?._id || 'new'}`;
 
@@ -177,6 +179,8 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    if (gifUploading) return;
+    const downloadAfterSave = event.nativeEvent.submitter?.value === 'download';
     const next = validate();
     setErrors(next);
     if (Object.keys(next).length > 0) return;
@@ -207,6 +211,14 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
       setSavedTemplate(result.template);
       setMediaRefresh((value) => value + 1);
       onChanged();
+      if (downloadAfterSave) {
+        try {
+          const { url } = await templateApi.getTemplateGif(result.template._id);
+          startTemplateGifDownload(url);
+        } catch {
+          toast.error('Template saved. The GIF download could not start. Use Download template GIF to try again.');
+        }
+      }
     } catch (err) {
       const normalized = normalizeError(err);
       setErrors((current) => ({ ...current, ...normalized.fieldErrors }));
@@ -333,22 +345,28 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
               setLibraryBackground(asset);
             }} />
         </section>
-        <GifUpload api={templateApi} onUploaded={() => setMediaRefresh((value) => value + 1)} />
+        <GifUpload api={templateApi} onBusyChange={setGifUploading} onUploaded={() => setMediaRefresh((value) => value + 1)} />
         <section aria-label="Uploaded GIFs" className="space-y-2">
           <h3 className="text-lg">Uploaded GIFs</h3>
           <SharedMedia api={templateApi} expanded kind="gif" refresh={mediaRefresh} />
         </section>
 
-        <button type="submit" className="btn btn-primary" disabled={busy}>
-          {busy && <Spinner />}
-          {editing ? 'Save changes' : 'Create template'}
-        </button>
-        {savedTemplate && onCreateFamily && (
+        <div className="flex flex-wrap gap-2">
+          <button type="submit" className="btn btn-primary" disabled={busy || gifUploading}>
+            {busy && <Spinner />}
+            {editing ? 'Save changes' : 'Create template'}
+          </button>
+          <button type="submit" value="download" className="btn btn-outline" disabled={busy || gifUploading}>
+            Save and download GIF
+          </button>
+        </div>
+        {savedTemplate && (
           <div className="flex flex-wrap items-center gap-2 rounded border border-ivory-300 p-3">
             <p role="status" className="text-sm">{savedTemplate.eventTitle} template saved.</p>
-            <button type="button" className="btn btn-outline btn-sm" onClick={() => onCreateFamily(savedTemplate)}>
+            <TemplateGifDownload api={templateApi} templateId={savedTemplate._id} />
+            {onCreateFamily && <button type="button" className="btn btn-primary btn-sm" onClick={() => onCreateFamily(savedTemplate)}>
               Create a family card and RSVP link
-            </button>
+            </button>}
           </div>
         )}
       </form>
@@ -376,9 +394,10 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
                 <div className="p-4">
                   <p className="font-medium text-stone-900">{t.eventTitle} &middot; {t.brideName} &amp; {t.groomName}</p>
                   <p className="text-xs text-stone-600">{formatDate(t.eventDate)}</p>
-                  <div className="mt-3 flex gap-2">
+                  <div className="mt-3 flex flex-wrap gap-2">
                     <button type="button" className="btn btn-outline btn-sm" onClick={() => startEdit(t)}>Edit</button>
                     {onCreateFamily && <button type="button" className="btn btn-primary btn-sm" onClick={() => onCreateFamily(t)}>Create family card</button>}
+                    <TemplateGifDownload api={templateApi} templateId={t._id} />
                     <button type="button" className="btn btn-ghost btn-sm text-red-700" onClick={() => setToDelete(t)}>Delete</button>
                   </div>
                 </div>
