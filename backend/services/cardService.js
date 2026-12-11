@@ -191,8 +191,32 @@ function computeFingerprint(template, familyHeadName) {
  * @returns {string} The final image/GIF URL (f_auto, q_auto, width-limited).
  */
 const GIF_MAX_WIDTH = 1000;
+const GIF_PIXEL_BUDGET = 45000000; // Cloudinary limit is 50 MP across all frames; keep a margin
+const DEFAULT_GIF_FRAMES = 100; // assumed when the real frame count cannot be read
+const frameCache = new Map();
 
-function buildCardUrl(template, familyHeadName, inviteLink) {
+/**
+ * Reads how many frames the template's animated GIF has (cached), so the card can be
+ * sized to stay under Cloudinary's total-pixel limit. Falls back to a safe guess.
+ *
+ * @param {object} template - Template with layers.
+ * @returns {Promise<number>}
+ */
+async function getGifFrames(template) {
+  const gif = Array.isArray(template.layers) ? template.layers.find((l) => l.kind === 'gif' && l.publicId) : null;
+  if (!gif) return 1;
+  if (frameCache.has(gif.publicId)) return frameCache.get(gif.publicId);
+  try {
+    const info = await cloudinary.api.resource(gif.publicId, { resource_type: 'image', pages: true });
+    const frames = Number(info.pages) || DEFAULT_GIF_FRAMES;
+    frameCache.set(gif.publicId, frames);
+    return frames;
+  } catch {
+    return DEFAULT_GIF_FRAMES;
+  }
+}
+
+function buildCardUrl(template, familyHeadName, inviteLink, options = {}) {
   const base = String(template.baseAssetUrl || '');
   const marker = '/image/upload/';
   const index = base.indexOf(marker);
@@ -258,16 +282,20 @@ function buildCardUrl(template, familyHeadName, inviteLink) {
   const backgroundId = template.basePublicId ||
     /^(?:v\d+\/)?([\w./-]+)\.(?:png|webp|jpe?g)$/i.exec(rest)?.[1];
   if (gifIndex >= 0 && backgroundId && /^[\w./-]+$/.test(backgroundId)) {
-    // Every frame of an animated GIF is rendered at the full card size, so a 2500px
-    // card makes Cloudinary's output huge and it rejects it (400). Render GIF cards
-    // at a capped size; all layer positions are percentages, so the look is identical.
-    if (cardWidth > GIF_MAX_WIDTH) {
+    // Cloudinary allows at most 50 megapixels in total across all frames of an animated
+    // GIF, and every frame is rendered at the full card size. So cap the card size by the
+    // GIF's frame count (all layer positions are percentages, so the look is unchanged).
+    const frames = Math.max(1, Number(options.gifFrames) || DEFAULT_GIF_FRAMES);
+    const budget = GIF_PIXEL_BUDGET / frames;
+    let outWidth = Math.min(cardWidth, GIF_MAX_WIDTH);
+    let outHeight = Math.floor((cardHeight * outWidth) / cardWidth);
+    if (outWidth * outHeight > budget) {
+      outWidth = Math.floor(outWidth * Math.sqrt(budget / (outWidth * outHeight)));
+      outHeight = Math.floor((cardHeight * outWidth) / cardWidth);
+    }
+    if (outWidth < cardWidth) {
       const plain = typeof template.toObject === 'function' ? template.toObject() : template;
-      return buildCardUrl(
-        { ...plain, cardWidth: GIF_MAX_WIDTH, cardHeight: Math.round((cardHeight * GIF_MAX_WIDTH) / cardWidth) },
-        familyHeadName,
-        inviteLink
-      );
+      return buildCardUrl({ ...plain, cardWidth: outWidth, cardHeight: outHeight }, familyHeadName, inviteLink, options);
     }
     const gif = template.layers[gifIndex];
     const width = Math.round(cardWidth * gif.width / 100);
@@ -332,7 +360,7 @@ async function describeCloudinaryFailure(err, source) {
 async function ensureTemplateGif(template) {
   const fingerprint = computeFingerprint(template, 'Sample Family');
   if (template.exportGifUrl && template.exportGifPublicId && template.exportGifFingerprint === fingerprint) return false;
-  const source = buildCardUrl(template, 'Sample Family');
+  const source = buildCardUrl(template, 'Sample Family', undefined, { gifFrames: await getGifFrames(template) });
   if (!source || source === template.baseAssetUrl) {
     throw new AppError('Replace the template background before exporting this template as a GIF.', 400, { code: 'CARD_BACKGROUND_REQUIRED' });
   }
@@ -376,7 +404,7 @@ function toDownloadUrl(url) {
 async function ensureCard(invite, template, { force = false } = {}) {
   const fingerprint = computeFingerprint(template, invite.familyHeadName);
   if (!force && invite.cardPublicId && invite.gifUrl && invite.cardFingerprint === fingerprint) return false;
-  const source = buildCardUrl(template, invite.familyHeadName, buildInviteLink(invite.inviteToken));
+  const source = buildCardUrl(template, invite.familyHeadName, buildInviteLink(invite.inviteToken), { gifFrames: await getGifFrames(template) });
   if (!source || source === template.baseAssetUrl) {
     throw new AppError('Upload a Cloudinary background before generating this card.', 400, { code: 'CARD_BACKGROUND_REQUIRED' });
   }
