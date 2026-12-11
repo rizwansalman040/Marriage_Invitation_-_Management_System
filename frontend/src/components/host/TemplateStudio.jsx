@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { hostApi } from '../../api/endpoints';
 import { getErrorMessage, normalizeError } from '../../api/axios';
 import { useToast } from '../../context/ToastContext';
+import { reportFormErrors } from '../../lib/formErrors';
 import { DEFAULT_COLORS, EVENT_SUGGESTIONS, FONT_STYLES, formatDate, toDateInput } from '../../lib/format';
 import CardPreview from './CardPreview';
 import LayerEditor from './LayerEditor';
@@ -167,7 +168,7 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
     if (form.rsvpDeadline && form.eventDate && form.rsvpDeadline > form.eventDate) {
       next.rsvpDeadline = 'The RSVP deadline must be on or before the event date.';
     }
-    if (form.cardWidth || form.cardHeight) {
+    if (customSize || form.cardWidth || form.cardHeight || (!editing && !file && !libraryBackground)) {
       if (!Number.isInteger(Number(form.cardWidth)) || form.cardWidth < 500 || form.cardWidth > 2500) {
         next.cardWidth = 'Enter a width from 500 to 2500 pixels.';
       }
@@ -181,14 +182,15 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
   const handleSubmit = async (event) => {
     event.preventDefault();
     if (gifUploading) return;
+    const formElement = event.currentTarget;
+    setServerError('');
     const downloadAfterSave = event.nativeEvent.submitter?.value === 'download';
     const next = validate();
     setErrors(next);
-    if (Object.keys(next).length > 0) return;
+    if (reportFormErrors(formElement, next, toast.error)) return;
 
     setBusy(true);
     setSavedTemplate(null);
-    setServerError('');
     try {
       const payload = {
         ...form, cardWidth: form.cardWidth || undefined, cardHeight: form.cardHeight || undefined,
@@ -224,6 +226,7 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
       const normalized = normalizeError(err);
       setErrors((current) => ({ ...current, ...normalized.fieldErrors }));
       setServerError(normalized.message);
+      reportFormErrors(formElement, normalized.fieldErrors, toast.error);
     } finally {
       setBusy(false);
     }
@@ -263,25 +266,25 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
         )}
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <FormField id="brideName" label="Bride" error={err('brideName')}>
+          <FormField id="brideName" label="Bride" required error={err('brideName')}>
             <input id="brideName" className="input" value={form.brideName} onChange={set('brideName')} maxLength={60} />
           </FormField>
-          <FormField id="groomName" label="Groom" error={err('groomName')}>
+          <FormField id="groomName" label="Groom" required error={err('groomName')}>
             <input id="groomName" className="input" value={form.groomName} onChange={set('groomName')} maxLength={60} />
           </FormField>
-          <FormField id="eventTitle" label="Event" error={err('eventTitle')} hint="Mehndi, Barat, Walima...">
+          <FormField id="eventTitle" label="Event" required error={err('eventTitle')} hint="Mehndi, Barat, Walima...">
             <input id="eventTitle" list="event-suggestions" className="input" value={form.eventTitle} onChange={set('eventTitle')} maxLength={60} />
             <datalist id="event-suggestions">
               {EVENT_SUGGESTIONS.map((s) => <option key={s} value={s} />)}
             </datalist>
           </FormField>
-          <FormField id="eventDate" label="Event date" error={err('eventDate')}>
+          <FormField id="eventDate" label="Event date" required error={err('eventDate')}>
             <input id="eventDate" type="date" className="input" value={form.eventDate} onChange={set('eventDate')} />
           </FormField>
           <FormField id="eventTime" label="Event time (optional)" error={err('eventTime')}>
             <input id="eventTime" type="time" className="input" value={form.eventTime} onChange={set('eventTime')} />
           </FormField>
-          <FormField id="venue" label="Venue" error={err('venue')} className="sm:col-span-2">
+          <FormField id="venue" label="Venue" required error={err('venue')} className="sm:col-span-2">
             <input id="venue" className="input" value={form.venue} onChange={set('venue')} maxLength={160} />
           </FormField>
           <FormField id="mapUrl" label="Map link (optional)" error={err('mapUrl')} className="sm:col-span-2">

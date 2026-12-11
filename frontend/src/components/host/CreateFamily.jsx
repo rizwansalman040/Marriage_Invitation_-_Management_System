@@ -4,6 +4,7 @@ import { hostApi } from '../../api/endpoints';
 import { normalizeError } from '../../api/axios';
 import { useToast } from '../../context/ToastContext';
 import { copyText, formatDate } from '../../lib/format';
+import { reportFormErrors } from '../../lib/formErrors';
 import CardActions from './CardActions';
 import FormField from '../ui/FormField';
 import Spinner from '../ui/Spinner';
@@ -33,16 +34,19 @@ export default function CreateFamily({ templates, initialTemplateId, onCreated, 
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    const formElement = event.currentTarget;
+    setServerError('');
     const next = {};
-    if (form.familyHeadName.trim().length < 2) next.familyHeadName = 'Enter the family head, e.g. Mr. & Mrs. Tariq Mahmood & Family.';
+    const name = form.familyHeadName.trim();
+    if (!name) next.familyHeadName = 'Enter the family head’s name before generating the card.';
+    else if (name.length < 2) next.familyHeadName = 'Enter at least two characters for the family head’s name.';
     if (form.phone && !/^[0-9+()\-\s]*$/.test(form.phone)) next.phone = 'Use digits, spaces, + ( ) and - only.';
     setErrors(next);
-    if (Object.keys(next).length > 0) return;
+    if (reportFormErrors(formElement, next, toast.error)) return;
 
     setBusy(true);
-    setServerError('');
     try {
-      const res = await hostApi.createInvite({ familyHeadName: form.familyHeadName.trim(), templateId, phone: form.phone.trim() });
+      const res = await hostApi.createInvite({ familyHeadName: name, templateId, phone: form.phone.trim() });
       setCreated(res.invite);
       setForm((f) => ({ ...f, familyHeadName: '', phone: '' }));
       onCreated();
@@ -50,6 +54,7 @@ export default function CreateFamily({ templates, initialTemplateId, onCreated, 
       const normalized = normalizeError(err);
       setErrors((current) => ({ ...current, ...normalized.fieldErrors }));
       setServerError(normalized.message);
+      reportFormErrors(formElement, normalized.fieldErrors, toast.error);
     } finally {
       setBusy(false);
     }
@@ -69,10 +74,10 @@ export default function CreateFamily({ templates, initialTemplateId, onCreated, 
         {serverError && (
           <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{serverError}</div>
         )}
-        <FormField id="familyHeadName" label="Family head name" error={errors.familyHeadName} hint="Printed on the card exactly as you type it.">
+        <FormField id="familyHeadName" label="Family head name" required error={errors.familyHeadName} hint="Printed on the card exactly as you type it.">
           <input id="familyHeadName" className="input" value={form.familyHeadName} onChange={set('familyHeadName')} maxLength={120} placeholder="Mr. & Mrs. Tariq Mahmood & Family" />
         </FormField>
-        <FormField id="templateId" label="Template">
+        <FormField id="templateId" label="Template" required error={errors.templateId}>
           <select id="templateId" className="input" value={templateId} onChange={set('templateId')}>
             {templates.map((t) => (
               <option key={t._id} value={t._id}>{t.eventTitle} ({t.brideName} &amp; {t.groomName}) - {formatDate(t.eventDate)}</option>
