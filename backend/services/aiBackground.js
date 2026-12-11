@@ -92,6 +92,7 @@ async function generateBackground(input, { fetchImpl = fetch } = {}) {
     }
     const encoded = body?.result?.image || body?.image;
     if (!response.ok || !encoded) {
+      console.error('[ai] Workers AI failed:', response.status, JSON.stringify(body?.errors || body?.messages || 'no error details').slice(0, 500));
       throw new AppError('The AI could not create a design right now. Please try again.', 502, { code: 'AI_FAILED' });
     }
     const width = Math.min(2500, Math.max(500, Number(input.width) || 1000));
