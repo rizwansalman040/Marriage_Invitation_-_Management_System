@@ -1,3 +1,4 @@
+import PreviewImage from '../ui/PreviewImage';
 import { useEffect, useState } from 'react';
 import { getErrorMessage } from '../../api/axios';
 import ConfirmDialog from '../ui/ConfirmDialog';
@@ -75,7 +76,7 @@ export default function SharedMedia({ api, onSelect, selectLabel, disabled = fal
           <ul className="grid grid-cols-2 gap-2">
             {result?.assets.map((asset) => (
               <li key={asset._id} className="min-w-0 rounded border border-ivory-300 p-2">
-                <img src={asset.url} alt="" loading="lazy" className="h-24 w-full rounded object-contain" />
+                <PreviewImage src={asset.url} alt="" loading="lazy" className="h-24 w-full rounded object-contain" />
                 <p className="truncate text-xs font-medium" title={asset.name}>{asset.name}</p>
                 <div className="mt-2 flex flex-wrap gap-1">
                   {onSelect && view !== 'hidden' && <button type="button" className="btn btn-outline btn-sm" disabled={disabled || Boolean(pending)}

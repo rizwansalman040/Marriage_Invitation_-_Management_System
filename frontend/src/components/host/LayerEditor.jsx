@@ -1,3 +1,4 @@
+import PreviewImage from '../ui/PreviewImage';
 import { useEffect, useRef, useState } from 'react';
 import { getErrorMessage } from '../../api/axios';
 import { formatDate } from '../../lib/format';
@@ -19,11 +20,14 @@ const label = (layer) => layer.kind === 'text' ? (LABELS[layer.field] || layer.t
 
 function readDraft(key) {
   try {
-    const value = JSON.parse(localStorage.getItem(key));
-    return Array.isArray(value) ? value : null;
+    const saved = localStorage.getItem(key);
+    if (!saved) return { draft: null, problem: '' };
+    const value = JSON.parse(saved);
+    if (value === null || Array.isArray(value)) return { draft: value, problem: '' };
   } catch {
-    return null;
+    // A blocked browser store or an unreadable draft should leave the editor usable.
   }
+  return { draft: null, problem: 'The local layout draft couldn’t be read. You can still edit the saved template.' };
 }
 
 export function LayerCanvas({ values, imageUrl, layers, selected, onSelect, onStart, onMove, onEnd, onCancel }) {
@@ -36,13 +40,13 @@ export function LayerCanvas({ values, imageUrl, layers, selected, onSelect, onSt
   };
   const content = (layer) => layer.kind === 'text'
     ? <span className="w-full whitespace-pre-wrap break-words">{layer.field ? fields[layer.field] : layer.text}</span>
-    : <img draggable={false} src={layer.url} alt="" className="pointer-events-none h-full w-full object-contain" />;
+    : <PreviewImage draggable={false} src={layer.url} alt="" className="pointer-events-none h-full w-full object-contain" />;
 
   return (
     <div className="relative isolate w-full overflow-hidden rounded-lg border border-ivory-300"
       style={{ containerType: 'inline-size', aspectRatio: `${values.cardWidth || 1000} / ${values.cardHeight || 1400}`, background: values.themeColors?.primary || '#7a1f2b' }}
       onPointerMove={onMove} onPointerUp={onEnd} onPointerCancel={onCancel} onLostPointerCapture={onCancel}>
-      {imageUrl && <img src={imageUrl} alt="" draggable={false} className="pointer-events-none absolute inset-0 h-full w-full object-cover" />}
+      {imageUrl && <PreviewImage src={imageUrl} alt="" draggable={false} className="pointer-events-none absolute inset-0 h-full w-full object-cover" />}
       <div className="pointer-events-none absolute inset-0 bg-black/20" />
       {layers.map((layer) => {
         const style = {
@@ -84,7 +88,9 @@ export default function LayerEditor({ values, imageUrl, layers, onChange, draftK
   const [selected, setSelected] = useState('');
   const [history, setHistory] = useState({ past: [], future: [] });
   const [working, setWorking] = useState(null);
-  const [savedDraft, setSavedDraft] = useState(() => readDraft(draftKey));
+  const [originalDraft] = useState(() => readDraft(draftKey));
+  const [savedDraft, setSavedDraft] = useState(originalDraft.draft);
+  const [draftProblem, setDraftProblem] = useState(originalDraft.problem);
   const [draftStatus, setDraftStatus] = useState('');
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
@@ -110,9 +116,11 @@ export default function LayerEditor({ values, imageUrl, layers, onChange, draftK
     onChange(next);
     try {
       localStorage.setItem(draftKey, JSON.stringify(next));
+      setDraftProblem('');
       setDraftStatus('Layout draft saved on this device.');
     } catch {
-      setDraftStatus('This browser could not save the layout draft.');
+      setDraftStatus('');
+      setDraftProblem('This browser couldn’t save the local draft. Save the template to keep your changes.');
     }
   }
 
@@ -251,7 +259,7 @@ export default function LayerEditor({ values, imageUrl, layers, onChange, draftK
             disabled={uploading || current.length >= MAX_LAYERS} onSelect={(asset) => addMedia(asset.url, 'gif')} />
           {pendingMedia && (
             <div className="flex flex-wrap items-center gap-2" aria-label="Layer upload preview">
-              <img src={pendingMedia.preview} alt="Selected layer preview" className="h-20 w-20 object-contain" />
+              <PreviewImage src={pendingMedia.preview} alt="Selected layer preview" className="h-20 w-20 object-contain" />
               <p className="text-xs text-stone-600">This upload will appear in the shared library.</p>
               <button type="button" className="btn btn-primary btn-sm" disabled={uploading || current.length >= MAX_LAYERS} onClick={upload}>
                 {uploading ? 'Uploading…' : 'Upload layer'}
@@ -304,6 +312,7 @@ export default function LayerEditor({ values, imageUrl, layers, onChange, draftK
         </>
       )}
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      {draftProblem && <p role="alert" className="text-sm text-red-700">{draftProblem}</p>}
       {draftStatus && <p role="status" className="text-xs text-stone-600">{draftStatus}</p>}
     </div>
   );

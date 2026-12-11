@@ -1,6 +1,5 @@
 'use strict';
 
-const env = require('../config/env');
 const AppError = require('../utils/AppError');
 
 /**
@@ -63,14 +62,12 @@ function errorHandler(err, req, res, next) {
 
   if (status >= 500) {
     // eslint-disable-next-line no-console
-    console.error(`[error] ${req.method} ${req.originalUrl}`, err);
-    if (!env.isProd && !(err instanceof AppError)) message = err.message || message;
+    console.error('[request failed]', req.method, req.route?.path || '(middleware)', code || err.name, status);
   }
 
   const body = { success: false, message };
   if (code) body.code = code;
   if (details) body.errors = details;
-  if (!env.isProd && status >= 500) body.stack = err.stack;
 
   return res.status(status).json(body);
 }

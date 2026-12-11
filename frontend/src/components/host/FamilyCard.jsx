@@ -1,3 +1,4 @@
+import PreviewImage from '../ui/PreviewImage';
 import { useState } from 'react';
 import { hostApi } from '../../api/endpoints';
 import { normalizeError } from '../../api/axios';
@@ -121,7 +122,7 @@ export default function FamilyCard({ invite, onChange, onDelete }) {
 
           <div className="grid gap-4 md:grid-cols-[220px_minmax(0,1fr)]">
             {invite.gifUrl ? (
-              <img src={invite.gifUrl} alt={`Card for ${invite.familyHeadName}`} loading="lazy" className="w-full rounded-lg border border-ivory-300 bg-ivory-200" />
+              <PreviewImage src={invite.gifUrl} alt={`Card for ${invite.familyHeadName}`} loading="lazy" className="w-full rounded-lg border border-ivory-300 bg-ivory-200" />
             ) : (
               <div className="rounded-lg border border-dashed border-ivory-300 p-4 text-sm text-stone-500">No card yet.</div>
             )}

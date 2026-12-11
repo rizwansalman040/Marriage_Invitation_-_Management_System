@@ -23,7 +23,7 @@ export default function SummaryBanner({ summary, error, onExport, exporting }) {
         <Stat label="Confirmed guests" value={show(s.totalConfirmedGuests)} tone="border-gold-300 bg-gold-50 text-gold-700" />
       </div>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs text-stone-600">
+        <p role={error ? 'alert' : undefined} className={`text-xs ${error ? 'text-red-700' : 'text-stone-600'}`}>
           {error ? error : 'Updates automatically. Confirmed guests count the family head, members and kids.'}
         </p>
         <button type="button" className="btn btn-outline btn-sm" onClick={onExport} disabled={exporting}>

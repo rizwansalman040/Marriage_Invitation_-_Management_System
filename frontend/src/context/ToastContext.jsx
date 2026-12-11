@@ -19,8 +19,8 @@ export function ToastProvider({ children }) {
     (type, message) => {
       counter.current += 1;
       const id = counter.current;
-      setToasts((list) => [...list.slice(-3), { id, type, message }]);
-      window.setTimeout(() => dismiss(id), 4500);
+      setToasts((list) => [...list.filter((toast) => toast.type !== type || toast.message !== message).slice(-3), { id, type, message }]);
+      if (type !== 'error') window.setTimeout(() => dismiss(id), 4500);
     },
     [dismiss]
   );
@@ -45,6 +45,7 @@ export function ToastProvider({ children }) {
         {toasts.map((toast) => (
           <div
             key={toast.id}
+            role={toast.type === 'error' ? 'alert' : undefined}
             className={`pointer-events-auto flex max-w-md items-start gap-3 rounded-lg px-4 py-3 text-sm shadow-soft ${STYLES[toast.type]}`}
           >
             <span className="flex-1">{toast.message}</span>

@@ -1,3 +1,4 @@
+import PreviewImage from '../ui/PreviewImage';
 import { useEffect, useState } from 'react';
 import { getErrorMessage } from '../../api/axios';
 
@@ -54,7 +55,7 @@ export default function GifUpload({ api, onUploaded, onBusyChange }) {
           upload(chosen);
         }} />
       {file && <div className="flex flex-wrap items-center gap-2">
-        {preview && <img src={preview} alt="New GIF preview" className="h-20 w-20 object-contain" />}
+        {preview && <PreviewImage src={preview} alt="New GIF preview" className="h-20 w-20 object-contain" />}
         <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => upload(file)}>
           {busy ? 'Uploading GIF…' : 'Retry GIF upload'}
         </button>

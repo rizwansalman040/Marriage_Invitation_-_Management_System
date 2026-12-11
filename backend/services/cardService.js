@@ -349,6 +349,22 @@ async function describeCloudinaryFailure(err, source) {
   return base;
 }
 
+function renderFailureHelp(reason) {
+  if (/too (?:large|many)|file size|dimensions|limit exceeded/i.test(reason)) {
+    return 'Use a smaller background or GIF and try again.';
+  }
+  if (/not found|HTTP 404|missing/i.test(reason)) {
+    return 'One of the card images may be missing. Replace it in the editor and try again.';
+  }
+  if (/timed? out|timeout|HTTP (?:423|429|5\d\d)/i.test(reason)) {
+    return 'The image service is busy or unavailable. Please try again shortly.';
+  }
+  if (/invalid|HTTP 400|transformation/i.test(reason)) {
+    return 'The image service rejected the card layout. Try replacing the background or removing a recently added layer.';
+  }
+  return 'Check that the background and layers still load, then try again.';
+}
+
 /**
  * Makes sure the template's downloadable sample GIF exists on Cloudinary and is
  * up to date. The GIF is rendered once, stored, and reused until the template changes.
@@ -375,8 +391,9 @@ async function ensureTemplateGif(template) {
   } catch (err) {
     const reason = await describeCloudinaryFailure(err, source);
     // eslint-disable-next-line no-console
-    console.error('[cloudinary] template GIF export failed:', reason, '\nSource URL:', source);
-    throw new AppError(`The template GIF could not be generated (${reason}).`, 502, { code: 'CARD_RENDER_FAILED' });
+    const guidance = renderFailureHelp(reason);
+    console.error('[cloudinary] template GIF export failed:', guidance);
+    throw new AppError(`The template GIF could not be generated. ${guidance}`, 502, { code: 'CARD_RENDER_FAILED' });
   }
   const previous = template.exportGifPublicId;
   template.exportGifUrl = card.secure_url;
@@ -420,8 +437,9 @@ async function ensureCard(invite, template, { force = false } = {}) {
   } catch (err) {
     const reason = await describeCloudinaryFailure(err, source);
     // eslint-disable-next-line no-console
-    console.error('[cloudinary] card generation failed:', reason, '\nSource URL:', source);
-    throw new AppError(`The invitation card could not be generated (${reason}).`, 502, { code: 'CARD_RENDER_FAILED' });
+    const guidance = renderFailureHelp(reason);
+    console.error('[cloudinary] card generation failed:', guidance);
+    throw new AppError(`The invitation card could not be generated. ${guidance}`, 502, { code: 'CARD_RENDER_FAILED' });
   }
   invite.cardFingerprint = fingerprint;
   return true;

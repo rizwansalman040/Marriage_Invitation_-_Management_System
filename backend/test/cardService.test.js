@@ -104,6 +104,22 @@ test('fails before upload when the template has no usable Cloudinary background'
   assert.equal(invite.gifUrl, undefined);
 });
 
+test('renders an actionable card error without exposing the private delivery URL', async (t) => {
+  const token = 'c'.repeat(48);
+  const invite = { _id: 'card', host: 'host', familyHeadName: 'Alex', inviteToken: token };
+  const { uploader } = require('../config/cloudinary');
+  t.mock.method(uploader, 'upload', async () => { throw new Error(`Cloudinary rejected /invite/${token}`); });
+  t.mock.method(globalThis, 'fetch', async () => ({
+    ok: false, status: 404, headers: { get: () => `Asset missing at /invite/${token}` },
+  }));
+  await assert.rejects(ensureCard(invite, template), (error) => {
+    assert.equal(error.code, 'CARD_RENDER_FAILED');
+    assert.match(error.message, /Replace it in the editor/);
+    assert.doesNotMatch(error.message, new RegExp(token));
+    return true;
+  });
+});
+
 test('allows an RSVP deadline on the event day and rejects later dates', async () => {
   const document = new Template({
     host: '507f1f77bcf86cd799439011',

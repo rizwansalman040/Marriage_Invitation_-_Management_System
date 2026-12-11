@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { authApi } from '../api/endpoints';
-import { setSessionEndedHandler } from '../api/axios';
+import { getErrorMessage, normalizeError, setSessionEndedHandler } from '../api/axios';
 import { clearStoredToken, storeToken } from '../api/tokenStorage';
 
 const AuthContext = createContext(null);
@@ -24,7 +24,12 @@ export function AuthProvider({ children }) {
     authApi
       .me()
       .then((res) => active && setUser(res.user))
-      .catch(() => active && setUser(null))
+      .catch((error) => {
+        if (!active) return;
+        setUser(null);
+        const problem = normalizeError(error);
+        if (problem.status !== 401) setSessionNotice(problem.message);
+      })
       .finally(() => active && setStatus('ready'));
     return () => {
       active = false;
@@ -60,7 +65,7 @@ export function AuthProvider({ children }) {
     try {
       await authApi.logout();
     } catch (err) {
-      // even if the call fails, forget the session locally
+      setSessionNotice(`Couldn’t complete sign-out on the server. ${getErrorMessage(err)}`);
     }
     clearStoredToken();
     setUser(null);

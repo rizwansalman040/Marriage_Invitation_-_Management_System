@@ -12,11 +12,12 @@ export function normalizeError(error) {
 
   const response = error && error.response;
   if (!response) {
-    const timedOut = error && error.code === 'ECONNABORTED';
+    const timedOut = ['ECONNABORTED', 'ETIMEDOUT'].includes(error?.code);
     return {
       message: timedOut
         ? 'The server took too long to answer. Please try again.'
-        : 'Cannot reach the server. Check your internet connection and try again.',
+        : axios.isAxiosError(error) ? 'Cannot reach the server. Check your connection and try again.'
+          : 'The action couldn’t finish. Please try again.',
       status: 0,
       code: 'NETWORK',
       fieldErrors: {},
@@ -32,7 +33,10 @@ export function normalizeError(error) {
 
   return {
     message: missingRoute ? 'This feature is unavailable on the connected server. Please try again after the server is updated.'
-      : data.message || 'Something went wrong. Please try again.',
+      : typeof data.message === 'string' && data.message ? data.message
+        : response.status === 404 ? 'The requested item couldn’t be found.'
+          : response.status >= 500 ? 'The server couldn’t complete the request. Try again shortly.'
+            : 'The request couldn’t be completed. Please try again.',
     status: response.status,
     code: data.code || '',
     fieldErrors,
@@ -75,7 +79,15 @@ const QUIET_PATHS = ['/auth/login', '/auth/register', '/auth/me', '/auth/logout'
 
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
+  async (error) => {
+    const body = error.response?.data;
+    if (body instanceof Blob && body.type.includes('json')) {
+      try {
+        error.response.data = JSON.parse(await body.text());
+      } catch {
+        // Fall back to the HTTP status when the response cannot be decoded.
+      }
+    }
     const normalized = normalizeError(error);
     error.normalized = normalized;
 

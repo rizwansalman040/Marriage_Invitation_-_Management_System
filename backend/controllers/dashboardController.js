@@ -91,9 +91,9 @@ const exportCsv = asyncHandler(async (req, res) => {
       }
     }
   } catch (err) {
-    // Headers are already sent, so the best we can do is end the stream.
-    // eslint-disable-next-line no-console
-    console.error('[export] stream failed:', err.message);
+    // A terminated response lets the client report a failed download.
+    res.destroy(err);
+    return;
   }
   res.end();
 });

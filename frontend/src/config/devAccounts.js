@@ -5,7 +5,7 @@
  * credentials never ship in the production build.
  */
 export const DEV_ACCOUNTS =
-  import.meta.env.VITE_ENABLE_DEV_LOGIN === 'true'
+  import.meta.env.DEV && import.meta.env.VITE_ENABLE_DEV_LOGIN === 'true'
     ? [
         { label: 'Admin', email: 'admin@example.com', password: 'Admin@12345' },
         { label: 'Host 1 (Ayesha)', email: 'host1@example.com', password: 'Host1@12345' },

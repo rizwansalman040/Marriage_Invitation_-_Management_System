@@ -16,7 +16,7 @@ if (!apiBase) {
     const url = new URL(apiBase);
     if (!['http:', 'https:'].includes(url.protocol)) throw new Error('protocol');
   } catch (err) {
-    errors.push(`VITE_API_BASE_URL is not a valid URL: "${apiBase}"`);
+    errors.push('VITE_API_BASE_URL must be a valid HTTP or HTTPS URL.');
   }
 }
 
@@ -30,8 +30,3 @@ export const env = Object.freeze({
   IS_PROD: Boolean(raw.PROD),
   CONFIG_ERRORS: Object.freeze(errors),
 });
-
-if (env.IS_PROD && env.ENABLE_DEV_LOGIN) {
-  // eslint-disable-next-line no-console
-  console.warn('VITE_ENABLE_DEV_LOGIN is true in a production build. Set it to false.');
-}

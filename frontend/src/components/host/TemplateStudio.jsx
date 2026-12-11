@@ -1,3 +1,4 @@
+import PreviewImage from '../ui/PreviewImage';
 import { useEffect, useMemo, useState } from 'react';
 import { hostApi } from '../../api/endpoints';
 import { getErrorMessage, normalizeError } from '../../api/axios';
@@ -205,7 +206,7 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
       try {
         localStorage.removeItem(draftKey);
       } catch {
-        // The template is already saved on the server.
+        toast.error('Template saved. This browser couldn’t clear the old local draft.');
       }
       startNew();
       setSavedTemplate(result.template);
@@ -214,7 +215,7 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
       if (downloadAfterSave) {
         try {
           const { url } = await templateApi.getTemplateGif(result.template._id);
-          startTemplateGifDownload(url);
+          await startTemplateGifDownload(url);
         } catch {
           toast.error('Template saved. The GIF download could not start. Use Download template GIF to try again.');
         }
@@ -338,7 +339,7 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
         </FormField>
         <section aria-label="Uploaded backgrounds" className="space-y-2">
           <h3 className="text-lg">Uploaded backgrounds</h3>
-          {fileUrl && <img src={fileUrl} alt="New background preview" className="h-24 w-full rounded border object-contain" />}
+          {fileUrl && <PreviewImage src={fileUrl} alt="New background preview" className="h-24 w-full rounded border object-contain" />}
           <SharedMedia api={templateApi} expanded kind="image" refresh={mediaRefresh} selectLabel="Use as background"
             selectedId={libraryBackground?._id} disabled={busy} onSelect={(asset) => {
               setFile(null);

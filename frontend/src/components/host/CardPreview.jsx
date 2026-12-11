@@ -1,3 +1,4 @@
+import PreviewImage from '../ui/PreviewImage';
 import { DEFAULT_COLORS, FONT_CSS, formatDate } from '../../lib/format';
 import { LayerCanvas } from './LayerEditor';
 
@@ -25,13 +26,11 @@ export default function CardPreview({ values, imageUrl, familyName = 'Mr. & Mrs.
         containerType: 'inline-size',
         aspectRatio: values.cardWidth && values.cardHeight ? `${values.cardWidth} / ${values.cardHeight}` : '4 / 3',
         backgroundColor: colors.primary,
-        backgroundImage: imageUrl ? `url("${imageUrl}")` : undefined,
-        backgroundSize: 'cover',
-        backgroundPosition: 'center',
       }}
       role="img"
       aria-label={label || `Preview of the invitation card for ${familyName}`}
     >
+      {imageUrl && <PreviewImage src={imageUrl} alt="" className="absolute inset-0 h-full w-full object-cover" failure="The card background failed to load." />}
       <div className="absolute inset-0 bg-black/20" />
       {line({ top: '7cqw', fontSize: '5.8cqw', fontWeight: 700, color: colors.accent }, values.eventTitle || 'Event title')}
       {line({ top: '15.5cqw', fontSize: '7.4cqw', color: colors.text }, couple)}

@@ -53,8 +53,7 @@ export default function GuestList({ templates, refreshKey, onChanged, onGoToCrea
         setData(res);
         setError('');
       } catch (err) {
-        // A failed background refresh keeps the current list instead of replacing it with an error.
-        if (!silent) setError(getErrorMessage(err));
+        setError(silent ? `Guest list couldn’t refresh. ${getErrorMessage(err)}` : getErrorMessage(err));
       } finally {
         if (!silent) setLoading(false);
       }

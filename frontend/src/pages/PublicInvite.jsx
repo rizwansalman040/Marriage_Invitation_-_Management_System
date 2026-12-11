@@ -1,3 +1,4 @@
+import PreviewImage from '../components/ui/PreviewImage';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { publicApi } from '../api/endpoints';
@@ -202,7 +203,7 @@ export default function PublicInvite() {
     <main className="mx-auto max-w-xl pb-12">
       <div className="bg-ivory-200">
         {invite.gifUrl ? (
-          <img
+          <PreviewImage
             src={invite.gifUrl}
             alt={`Wedding invitation for ${invite.familyHeadName}`}
             className={`block h-auto w-full transition-opacity ${imageLoaded ? 'opacity-100' : 'opacity-0'}`}

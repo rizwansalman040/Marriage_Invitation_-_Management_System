@@ -19,7 +19,18 @@
     <title>%VITE_APP_NAME%</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <p id="startup-status" role="status">Loading the invitation site…</p>
+      <noscript>Turn on JavaScript in your browser and reload this page to use the invitation site.</noscript>
+    </div>
+    <script>
+      window.addEventListener('error', function (event) {
+        var status = document.getElementById('startup-status');
+        if (!status || (event.target !== window && event.target.tagName !== 'SCRIPT')) return;
+        status.setAttribute('role', 'alert');
+        status.textContent = 'The site couldn’t start. Reload the page to try again.';
+      }, true);
+    </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

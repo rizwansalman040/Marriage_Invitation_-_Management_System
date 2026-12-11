@@ -1,6 +1,13 @@
 import { api } from './axios';
 
-const data = (promise) => promise.then((response) => response.data);
+const data = (promise) => promise.then((response) => {
+  if (!response.data || typeof response.data !== 'object' || Array.isArray(response.data)) {
+    const error = new Error('Unexpected API response');
+    error.normalized = { message: 'The server returned an unexpected response. Refresh the page and try again.', status: response.status, code: 'INVALID_RESPONSE', fieldErrors: {} };
+    throw error;
+  }
+  return response.data;
+});
 const uploadOptions = { timeout: 90000 };
 
 export const authApi = {
@@ -50,7 +57,7 @@ export function buildTemplateFormData(values, file) {
 }
 
 /** Saves a Blob as a file download in the browser. */
-function saveBlob(blob, filename) {
+export function saveBlob(blob, filename) {
   const url = window.URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
@@ -87,6 +94,7 @@ export const hostApi = {
   /** Downloads the grouped guest list as a CSV file. */
   async downloadGuestList() {
     const response = await api.get('/host/export.csv', { responseType: 'blob' });
+    if (!response.data.type.startsWith('text/csv')) throw new Error('Unexpected guest list export format');
     const stamp = new Date().toISOString().slice(0, 10);
     saveBlob(response.data, `guest-list-${stamp}.csv`);
   },

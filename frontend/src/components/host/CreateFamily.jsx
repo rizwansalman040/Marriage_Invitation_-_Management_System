@@ -1,3 +1,4 @@
+import PreviewImage from '../ui/PreviewImage';
 import { useState } from 'react';
 import { hostApi } from '../../api/endpoints';
 import { normalizeError } from '../../api/axios';
@@ -91,7 +92,7 @@ export default function CreateFamily({ templates, initialTemplateId, onCreated, 
         {created ? (
           <div className="card space-y-4 p-5">
             <h2 className="text-2xl" role="status">Card ready for {created.familyHeadName}</h2>
-            <img src={created.gifUrl} alt={`Invitation card for ${created.familyHeadName}`} loading="lazy" className="w-full rounded-xl border border-ivory-300 bg-ivory-200" />
+            <PreviewImage src={created.gifUrl} alt={`Invitation card for ${created.familyHeadName}`} loading="lazy" className="w-full rounded-xl border border-ivory-300 bg-ivory-200" />
             <div>
               <label htmlFor="new-link" className="label">Private family RSVP link</label>
               <div className="flex gap-2">
