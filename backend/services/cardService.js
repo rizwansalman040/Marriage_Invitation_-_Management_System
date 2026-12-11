@@ -190,6 +190,8 @@ function computeFingerprint(template, familyHeadName) {
  * @param {string} familyHeadName - E.g. "Mr. & Mrs. Tariq Mahmood & Family".
  * @returns {string} The final image/GIF URL (f_auto, q_auto, width-limited).
  */
+const GIF_MAX_WIDTH = 1000;
+
 function buildCardUrl(template, familyHeadName, inviteLink) {
   const base = String(template.baseAssetUrl || '');
   const marker = '/image/upload/';
@@ -256,6 +258,17 @@ function buildCardUrl(template, familyHeadName, inviteLink) {
   const backgroundId = template.basePublicId ||
     /^(?:v\d+\/)?([\w./-]+)\.(?:png|webp|jpe?g)$/i.exec(rest)?.[1];
   if (gifIndex >= 0 && backgroundId && /^[\w./-]+$/.test(backgroundId)) {
+    // Every frame of an animated GIF is rendered at the full card size, so a 2500px
+    // card makes Cloudinary's output huge and it rejects it (400). Render GIF cards
+    // at a capped size; all layer positions are percentages, so the look is identical.
+    if (cardWidth > GIF_MAX_WIDTH) {
+      const plain = typeof template.toObject === 'function' ? template.toObject() : template;
+      return buildCardUrl(
+        { ...plain, cardWidth: GIF_MAX_WIDTH, cardHeight: Math.round((cardHeight * GIF_MAX_WIDTH) / cardWidth) },
+        familyHeadName,
+        inviteLink
+      );
+    }
     const gif = template.layers[gifIndex];
     const width = Math.round(cardWidth * gif.width / 100);
     const height = Math.round(cardHeight * gif.height / 100);
@@ -288,6 +301,27 @@ function buildTemplateGifDownload(template) {
 }
 
 /**
+ * Cloudinary's upload API reports only "400 Bad Request" when it cannot load a
+ * transformed URL. The real reason is in the x-cld-error header of that URL, so
+ * fetch it once (error path only) and append it to the message.
+ *
+ * @param {Error|object} err - The error thrown by cloudinary.uploader.upload.
+ * @param {string} source - The transformation URL that failed.
+ * @returns {Promise<string>} Human-readable failure reason.
+ */
+async function describeCloudinaryFailure(err, source) {
+  const base = (err && (err.message || (err.error && err.error.message))) || 'unknown error';
+  try {
+    const res = await fetch(source, { signal: AbortSignal.timeout(20000) });
+    const detail = res.headers.get('x-cld-error');
+    if (!res.ok) return `${base} | Cloudinary says: HTTP ${res.status}${detail ? ` - ${detail}` : ''}`;
+  } catch {
+    // ignore - fall back to the original message
+  }
+  return base;
+}
+
+/**
  * Makes sure the template's downloadable sample GIF exists on Cloudinary and is
  * up to date. The GIF is rendered once, stored, and reused until the template changes.
  * Mutates the template (document) and reports whether it changed, so the caller can save it.
@@ -311,7 +345,7 @@ async function ensureTemplateGif(template) {
       overwrite: false,
     });
   } catch (err) {
-    const reason = (err && (err.message || (err.error && err.error.message))) || 'unknown error';
+    const reason = await describeCloudinaryFailure(err, source);
     // eslint-disable-next-line no-console
     console.error('[cloudinary] template GIF export failed:', reason, '\nSource URL:', source);
     throw new AppError(`The template GIF could not be generated (${reason}).`, 502, { code: 'CARD_RENDER_FAILED' });
@@ -356,7 +390,7 @@ async function ensureCard(invite, template, { force = false } = {}) {
     invite.gifUrl = card.secure_url;
     invite.cardPublicId = card.public_id;
   } catch (err) {
-    const reason = (err && (err.message || (err.error && err.error.message))) || 'unknown error';
+    const reason = await describeCloudinaryFailure(err, source);
     // eslint-disable-next-line no-console
     console.error('[cloudinary] card generation failed:', reason, '\nSource URL:', source);
     throw new AppError(`The invitation card could not be generated (${reason}).`, 502, { code: 'CARD_RENDER_FAILED' });

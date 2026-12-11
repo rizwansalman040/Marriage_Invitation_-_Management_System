@@ -11,7 +11,7 @@ export const authApi = {
 };
 
 export const adminApi = {
-  getTemplateGif: (id) => data(api.get(`/admin/templates/${id}/gif-download`)),
+  getTemplateGif: (id) => data(api.get(`/admin/templates/${id}/gif-download`, { timeout: 120000 })),
   listMedia: (params) => data(api.get('/admin/media', { params })),
   hideMedia: (id) => data(api.put(`/admin/media/${id}/hidden`)),
   restoreMedia: (id) => data(api.delete(`/admin/media/${id}/hidden`)),
@@ -62,7 +62,7 @@ function saveBlob(blob, filename) {
 }
 
 export const hostApi = {
-  getTemplateGif: (id) => data(api.get(`/host/templates/${id}/gif-download`)),
+  getTemplateGif: (id) => data(api.get(`/host/templates/${id}/gif-download`, { timeout: 120000 })),
   excelStatus: () => data(api.get('/host/excel')),
   connectExcel: () => data(api.post('/host/excel')),
   disconnectExcel: () => data(api.delete('/host/excel')),
