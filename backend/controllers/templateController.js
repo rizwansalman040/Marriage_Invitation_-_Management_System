@@ -13,6 +13,7 @@ const mongoose = require('mongoose');
 const MediaAsset = require('../models/MediaAsset');
 const { registerMedia, importExistingMedia, saveWithMedia } = require('../services/mediaLibrary');
 const { ensureTemplateGif, toDownloadUrl } = require('../services/cardService');
+const r2 = require('../services/r2Storage');
 
 const SIMPLE_FIELDS = ['brideName', 'groomName', 'eventTitle', 'venue', 'eventDate', 'fontStyle', 'eventTime', 'mapUrl', 'cardWidth', 'cardHeight'];
 const COLOR_KEYS = ['primary', 'secondary', 'accent', 'text', 'background'];
@@ -37,7 +38,9 @@ async function pickTemplateInput(body, owner) {
     }
     const urls = Array.isArray(submitted) ? submitted.slice(0, 16).map((layer) => layer?.url).filter((url) => typeof url === 'string') : [];
     if (urls.length) await importExistingMedia();
-    const assets = urls.length ? await MediaAsset.find({ state: 'active', url: { $in: urls } }).lean() : [];
+    const assets = urls.length ? await MediaAsset.find({
+      state: 'active', url: { $in: urls }, ...(r2.useR2 ? { publicId: /^r2\// } : {}),
+    }).lean() : [];
     try {
       fields.layers = parseLayout(body.layers, owner, env.CLOUDINARY_CLOUD_NAME, new Map(assets.map((asset) => [asset.url, asset])));
     } catch (error) {
@@ -76,7 +79,9 @@ async function resolveBackground(req) {
   if (typeof backgroundAssetId !== 'string' || !mongoose.isObjectIdOrHexString(backgroundAssetId)) {
     throw new AppError('Invalid background selection.', 400);
   }
-  const asset = await MediaAsset.findOne({ _id: backgroundAssetId, state: 'active', format: { $ne: 'gif' } }).lean();
+  const asset = await MediaAsset.findOne({
+    _id: backgroundAssetId, state: 'active', format: { $ne: 'gif' }, ...(r2.useR2 ? { publicId: /^r2\// } : {}),
+  }).lean();
   if (!asset) throw new AppError('This background is no longer available.', 404);
   return asset;
 }

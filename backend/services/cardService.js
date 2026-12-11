@@ -5,6 +5,7 @@ const cloudinary = require('../config/cloudinary');
 const AppError = require('../utils/AppError');
 const { deleteAsset } = require('./uploadService');
 const { buildInviteLink } = require('../utils/serializers');
+const r2 = require('./r2Storage');
 
 // Bump when the layout below changes so every card is rebuilt once.
 const LAYOUT_VERSION = 'v4';
@@ -365,6 +366,48 @@ function renderFailureHelp(reason) {
   return 'Check that the background and layers still load, then try again.';
 }
 
+async function storeR2Card(template, name, link, folder, owner, id) {
+  const { renderGif } = require('./r2CardRenderer');
+  const colors = normalizeColors(template.themeColors);
+  const fields = {
+    title: template.eventTitle,
+    couple: `${template.brideName} & ${template.groomName}`,
+    guest: name,
+    date: [formatEventDate(template.eventDate), template.eventTime].filter(Boolean).join(' at '),
+    venue: template.venue,
+  };
+  const fontStyle = FONT_MAP[template.fontStyle] || FONT_MAP.classic;
+  const text = (value, y, size, options = {}) => ({
+    kind: 'text', text: value, x: 50, y, size, width: 88, font: fontStyle.family,
+    italic: fontStyle.styles.includes('italic'), bold: fontStyle.styles.includes('bold'),
+    color: `#${colors.text}`, ...options,
+  });
+  const layers = Array.isArray(template.layers) ? template.layers.map((layer) => ({
+    ...layer, text: layer.field ? fields[layer.field] : layer.text,
+  })) : [
+    text(fields.title, 9, 5.8, { bold: true, color: `#${colors.accent}` }),
+    text(fields.couple, 20, 7.4),
+    text(fields.guest, 51, 5, { color: `#${colors.accent}` }),
+    text(fields.date, 78, 4.2),
+    text(fields.venue, 85, 3.4),
+  ];
+  if (Array.isArray(template.layers) && !template.layers.some((layer) => layer.field === 'guest')) {
+    layers.push(text(name, 51, 5, { color: `#${colors.accent}` }));
+  }
+  if (link) {
+    layers.push(text('Open this link to confirm your family', 93, 2.7), text(link, 97, 1.9));
+  }
+  let gif;
+  try {
+    gif = await renderGif(template, layers);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    console.error('[r2] GIF composition failed:', error.name);
+    throw new AppError('The card GIF could not be generated. Check the background and layers and try again.', 502, { code: 'CARD_RENDER_FAILED' });
+  }
+  return r2.put(`r2/wedding-invitations/${folder}/${owner}/${id}-${crypto.randomUUID()}.gif`, gif, 'image/gif');
+}
+
 /**
  * Makes sure the template's downloadable sample GIF exists on Cloudinary and is
  * up to date. The GIF is rendered once, stored, and reused until the template changes.
@@ -375,7 +418,17 @@ function renderFailureHelp(reason) {
  */
 async function ensureTemplateGif(template) {
   const fingerprint = computeFingerprint(template, 'Sample Family');
-  if (template.exportGifUrl && template.exportGifPublicId && template.exportGifFingerprint === fingerprint) return false;
+  if (template.exportGifUrl && template.exportGifPublicId && template.exportGifFingerprint === fingerprint &&
+      (!r2.useR2 || r2.owns(template.exportGifPublicId, template.exportGifUrl))) return false;
+  if (r2.useR2) {
+    const stored = await storeR2Card(template, 'Sample Family', '', 'template-exports', template.host, template._id);
+    const previous = template.exportGifPublicId;
+    template.exportGifUrl = stored.url;
+    template.exportGifPublicId = stored.publicId;
+    template.exportGifFingerprint = fingerprint;
+    if (previous) await deleteAsset(previous);
+    return true;
+  }
   const source = buildCardUrl(template, 'Sample Family', undefined, { gifFrames: await getGifFrames(template) });
   if (!source || source === template.baseAssetUrl) {
     throw new AppError('Replace the template background before exporting this template as a GIF.', 400, { code: 'CARD_BACKGROUND_REQUIRED' });
@@ -405,7 +458,9 @@ async function ensureTemplateGif(template) {
 
 /** Turns a stored Cloudinary GIF URL into a link that forces a file download. */
 function toDownloadUrl(url) {
-  return String(url || '').replace('/image/upload/', '/image/upload/fl_attachment:invitation-template/');
+  const value = String(url || '');
+  return /^https:\/\/res\.cloudinary\.com\//.test(value)
+    ? value.replace('/image/upload/', '/image/upload/fl_attachment:invitation-template/') : value;
 }
 
 /**
@@ -420,7 +475,15 @@ function toDownloadUrl(url) {
  */
 async function ensureCard(invite, template, { force = false } = {}) {
   const fingerprint = computeFingerprint(template, invite.familyHeadName);
-  if (!force && invite.cardPublicId && invite.gifUrl && invite.cardFingerprint === fingerprint) return false;
+  if (!force && invite.cardPublicId && invite.gifUrl && invite.cardFingerprint === fingerprint &&
+      (!r2.useR2 || r2.owns(invite.cardPublicId, invite.gifUrl))) return false;
+  if (r2.useR2) {
+    const stored = await storeR2Card(template, invite.familyHeadName, buildInviteLink(invite.inviteToken), 'cards', invite.host, invite._id);
+    invite.gifUrl = stored.url;
+    invite.cardPublicId = stored.publicId;
+    invite.cardFingerprint = fingerprint;
+    return true;
+  }
   const source = buildCardUrl(template, invite.familyHeadName, buildInviteLink(invite.inviteToken), { gifFrames: await getGifFrames(template) });
   if (!source || source === template.baseAssetUrl) {
     throw new AppError('Upload a Cloudinary background before generating this card.', 400, { code: 'CARD_BACKGROUND_REQUIRED' });

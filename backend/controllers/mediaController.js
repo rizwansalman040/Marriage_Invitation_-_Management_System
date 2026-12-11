@@ -3,11 +3,12 @@
 const MediaAsset = require('../models/MediaAsset');
 const HiddenMedia = require('../models/HiddenMedia');
 const Template = require('../models/Template');
-const cloudinary = require('../config/cloudinary');
+const { deleteStoredAsset } = require('../services/uploadService');
 const AppError = require('../utils/AppError');
 const asyncHandler = require('../utils/asyncHandler');
 const { parsePagination, pageMeta } = require('../utils/pagination');
 const { importExistingMedia } = require('../services/mediaLibrary');
+const r2 = require('../services/r2Storage');
 
 const list = asyncHandler(async (req, res) => {
   await importExistingMedia();
@@ -15,6 +16,7 @@ const list = asyncHandler(async (req, res) => {
   const hidden = await HiddenMedia.distinct('asset', { user: req.user.id });
   const view = req.query.view;
   const filter = { state: 'active' };
+  if (r2.useR2 && !(view === 'all' && req.user.role === 'admin')) filter.publicId = /^r2\//;
   if (req.query.kind === 'gif') filter.format = 'gif';
   if (req.query.kind === 'image') filter.format = { $ne: 'gif' };
   if (view === 'hidden') filter._id = { $in: hidden };
@@ -59,12 +61,11 @@ const remove = asyncHandler(async (req, res) => {
       { basePublicId: asset.publicId }, { 'layers.publicId': asset.publicId },
     ] });
     if (used) throw new AppError('This artwork is in use. Remove it from saved templates before permanently deleting it.', 409, { code: 'MEDIA_IN_USE' });
-    const result = await cloudinary.uploader.destroy(asset.publicId, { resource_type: 'image', invalidate: true });
-    if (!['ok', 'not found'].includes(result?.result)) throw new AppError('Cloudinary could not delete this artwork.', 502);
+    await deleteStoredAsset(asset.publicId);
   } catch (error) {
     await MediaAsset.updateOne({ _id: asset._id, state: 'deleting' }, { $set: { state: 'active' } });
     if (error instanceof AppError) throw error;
-    throw new AppError('Cloudinary could not delete this artwork. Try again.', 502);
+    throw new AppError('The storage service could not delete this artwork. Try again.', 502);
   }
   await MediaAsset.updateOne({ _id: asset._id }, { $set: { state: 'deleted' } });
   await HiddenMedia.deleteMany({ asset: asset._id });

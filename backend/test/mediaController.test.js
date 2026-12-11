@@ -9,7 +9,7 @@ let inUse = false;
 let destroys = 0;
 
 function mock(path, exports) {
-  require.cache[require.resolve(path)] = { exports };
+  require.cache[require.resolve(path)] = { loaded: true, exports };
 }
 
 function visible(filter) {
@@ -34,6 +34,7 @@ mock('../models/HiddenMedia', {
   deleteMany: async () => { hidden.clear(); },
 });
 mock('../models/Template', { exists: async () => inUse });
+mock('../config/env', {});
 mock('../services/mediaLibrary', { importExistingMedia: async () => {} });
 mock('../config/cloudinary', { uploader: { destroy: async () => { destroys += 1; return { result: 'ok' }; } } });
 const media = require('../controllers/mediaController');

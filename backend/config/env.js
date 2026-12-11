@@ -178,9 +178,11 @@ const ENABLE_BEARER_FALLBACK = readBool('ENABLE_BEARER_FALLBACK', false);
 const BCRYPT_ROUNDS = readInt('BCRYPT_ROUNDS', { defaultValue: 10, min: 8, max: 14 });
 const ALLOW_SEED = readBool('ALLOW_SEED', false);
 
-const CLOUDINARY_CLOUD_NAME = readString('CLOUDINARY_CLOUD_NAME');
-const CLOUDINARY_API_KEY = readString('CLOUDINARY_API_KEY');
-const CLOUDINARY_API_SECRET = readString('CLOUDINARY_API_SECRET');
+const wantsR2 = raw('MEDIA_STORAGE') === 'r2' || Boolean(raw('R2_ACCOUNT_ID') || raw('R2_BUCKET'))
+  || (/^[a-f0-9]{32}$/i.test(raw('CLOUDINARY_API_KEY') || '') && /^[a-f0-9]{64}$/i.test(raw('CLOUDINARY_API_SECRET') || ''));
+const CLOUDINARY_CLOUD_NAME = readString('CLOUDINARY_CLOUD_NAME', { required: !wantsR2 });
+const CLOUDINARY_API_KEY = readString('CLOUDINARY_API_KEY', { required: !wantsR2 });
+const CLOUDINARY_API_SECRET = readString('CLOUDINARY_API_SECRET', { required: !wantsR2 });
 
 // ---------------------------------------------------------------------------
 // Production sanity warnings (not fatal, but worth seeing in the logs)
@@ -240,4 +242,10 @@ module.exports = Object.freeze({
   CLOUDINARY_CLOUD_NAME,
   CLOUDINARY_API_KEY,
   CLOUDINARY_API_SECRET,
+  MEDIA_STORAGE: wantsR2 ? 'r2' : 'cloudinary',
+  R2_ACCOUNT_ID: raw('R2_ACCOUNT_ID'),
+  R2_ACCESS_KEY_ID: raw('R2_ACCESS_KEY_ID'),
+  R2_SECRET_ACCESS_KEY: raw('R2_SECRET_ACCESS_KEY'),
+  R2_BUCKET: raw('R2_BUCKET'),
+  R2_PUBLIC_URL: raw('R2_PUBLIC_URL'),
 });

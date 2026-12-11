@@ -7,8 +7,19 @@ const env = require('./config/env');
 const cloudinary = require('./config/cloudinary');
 const Template = require('./models/Template');
 const { buildCardUrl, buildTemplateGifDownload } = require('./services/cardService');
+const r2 = require('./services/r2Storage');
 
 (async () => {
+  if (r2.useR2) {
+    try {
+      await r2.checkBucket();
+      console.log('Cloudflare R2 bucket access: OK');
+    } catch (error) {
+      console.error(error.message);
+      process.exitCode = 1;
+    }
+    return;
+  }
   try {
     const ping = await cloudinary.api.ping();
     console.log('1) Cloudinary keys: OK', ping);

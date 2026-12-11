@@ -44,12 +44,29 @@ export default function CardActions({ invite }) {
 
   if (!invite.gifUrl) return <p role="alert" className="text-sm text-red-700">This invitation has no card file. Regenerate the card to download it.</p>;
   const canShare = file && navigator.canShare?.({ files: [file], text: caption });
-  const canExportFrame = invite.hasStoredCard && /^https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\//.test(invite.gifUrl);
-  const directDownload = canExportFrame ? invite.gifUrl.replace('/image/upload/', '/image/upload/fl_attachment:invitation/') : '';
+  const cloudinaryCard = /^https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\//.test(invite.gifUrl);
+  const canExportFrame = invite.hasStoredCard && (cloudinaryCard || Boolean(file));
+  const directDownload = cloudinaryCard
+    ? invite.gifUrl.replace('/image/upload/', '/image/upload/fl_attachment:invitation/') : invite.gifUrl;
 
   async function exportFrame(format) {
     setExporting(format);
     try {
+      if (!cloudinaryCard) {
+        const frame = await createImageBitmap(file);
+        const canvas = document.createElement('canvas');
+        canvas.width = frame.width;
+        canvas.height = frame.height;
+        try {
+          canvas.getContext('2d').drawImage(frame, 0, 0);
+        } finally {
+          frame.close();
+        }
+        const png = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+        if (!png) throw new Error('Could not convert first frame');
+        saveBlob(format === 'PDF' ? await cardFrameToPdf(png) : png, `invitation.${format.toLowerCase()}`);
+        return;
+      }
       const url = invite.gifUrl.replace('/image/upload/', '/image/upload/pg_1,f_png/');
       const response = await fetch(url, { referrerPolicy: 'no-referrer' });
       if (!response.ok) throw new Error('Export unavailable');

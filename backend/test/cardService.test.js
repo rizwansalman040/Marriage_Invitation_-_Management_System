@@ -6,6 +6,7 @@ const test = require('node:test');
 const cloudinaryModule = require.resolve('../config/cloudinary');
 const serializersModule = require.resolve('../utils/serializers');
 const uploads = [];
+require.cache[require.resolve('../config/env')] = { loaded: true, exports: {} };
 require.cache[cloudinaryModule] = {
   exports: {
     uploader: {

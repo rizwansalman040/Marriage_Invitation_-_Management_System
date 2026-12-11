@@ -3,6 +3,7 @@
 const { randomUUID } = require('node:crypto');
 const cloudinary = require('../config/cloudinary');
 const AppError = require('../utils/AppError');
+const r2 = require('./r2Storage');
 
 /**
  * Identifies an image by its first bytes (the declared MIME type can be faked).
@@ -29,8 +30,13 @@ function detectImageType(buf) {
  * @throws {AppError} 400 for a corrupt/unsupported file, 502 when Cloudinary fails.
  */
 async function uploadBaseImage(file, hostId, { layer = false } = {}) {
-  if (!file || !detectImageType(file.buffer)) {
+  const format = file && detectImageType(file.buffer);
+  if (!format) {
     throw new AppError('That file is not a valid GIF, PNG, JPG or WebP image.', 400, { code: 'BAD_FILE_TYPE' });
+  }
+  if (r2.useR2) {
+    const folder = layer ? 'layer-media' : 'templates';
+    return r2.put(`r2/wedding-invitations/${folder}/${hostId}/${randomUUID()}.${format}`, file.buffer, `image/${format === 'jpg' ? 'jpeg' : format}`);
   }
 
   try {
@@ -67,11 +73,18 @@ async function uploadBaseImage(file, hostId, { layer = false } = {}) {
 async function deleteAsset(publicId) {
   if (!publicId) return;
   try {
-    await cloudinary.uploader.destroy(publicId, { resource_type: 'image', invalidate: true });
+    await deleteStoredAsset(publicId);
   } catch (err) {
     // eslint-disable-next-line no-console
     console.warn('[cloudinary] could not delete asset:', publicId, err.message || err);
   }
 }
 
-module.exports = { uploadBaseImage, deleteAsset, detectImageType };
+async function deleteStoredAsset(publicId) {
+  if (r2.isR2Key(publicId)) return r2.remove(publicId);
+  if (r2.useR2) return;
+  const result = await cloudinary.uploader.destroy(publicId, { resource_type: 'image', invalidate: true });
+  if (!['ok', 'not found'].includes(result?.result)) throw new AppError('Cloudinary could not delete this artwork.', 502);
+}
+
+module.exports = { uploadBaseImage, deleteAsset, deleteStoredAsset, detectImageType };
