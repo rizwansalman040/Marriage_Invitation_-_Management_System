@@ -143,6 +143,14 @@ function templateRules(partial) {
 
 const templateIdRules = [idParam('id')];
 
+const aiBackgroundRules = [
+  body('style').isIn(require('../services/aiBackground').STYLE_KEYS).withMessage('Choose a design style.'),
+  body('eventTitle').optional({ values: 'falsy' }).isString().isLength({ max: 60 }).withMessage('Event is too long.'),
+  body('notes').optional({ values: 'falsy' }).isString().isLength({ max: 200 }).withMessage('Notes can be up to 200 characters.'),
+  body('cardWidth').optional({ values: 'falsy' }).isInt({ min: 500, max: 2500 }).withMessage('Card width must be 500 to 2500.'),
+  body('cardHeight').optional({ values: 'falsy' }).isInt({ min: 600, max: 2500 }).withMessage('Card height must be 600 to 2500.'),
+];
+
 // ---------------------------------------------------------------------------
 // Family invitations (host)
 // ---------------------------------------------------------------------------
@@ -237,6 +245,7 @@ module.exports = {
   adminHostIdRules,
   templateRules,
   templateIdRules,
+  aiBackgroundRules,
   inviteCreateRules,
   inviteUpdateRules,
   inviteListRules,

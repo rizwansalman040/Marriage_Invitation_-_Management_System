@@ -9,8 +9,10 @@ const excel = require('../controllers/excelController');
 const { authenticate, requireRole } = require('../middleware/auth');
 const { uploadBaseImage } = require('../middleware/upload');
 const { validate } = require('../middleware/validate');
+const { aiHostLimiter } = require('../middleware/rateLimiters');
 const {
   paginationRules,
+  aiBackgroundRules,
   templateRules,
   templateIdRules,
   inviteCreateRules,
@@ -30,6 +32,7 @@ router.use(authenticate, requireRole('host'));
 // Templates (multipart routes parse the upload first, then validate the fields)
 router.get('/templates', validate(paginationRules), templates.listTemplates);
 router.post('/templates', uploadBaseImage, validate(templateRules(false)), templates.createTemplate);
+router.post('/templates/ai-background', aiHostLimiter, validate(aiBackgroundRules), templates.generateBackground);
 router.post('/layer-media', uploadBaseImage, templates.uploadLayer);
 router.get('/media', validate(paginationRules), media.list);
 router.put('/media/:id/hidden', validate(templateIdRules), media.hide);

@@ -178,6 +178,11 @@ const ENABLE_BEARER_FALLBACK = readBool('ENABLE_BEARER_FALLBACK', false);
 const BCRYPT_ROUNDS = readInt('BCRYPT_ROUNDS', { defaultValue: 10, min: 8, max: 14 });
 const ALLOW_SEED = readBool('ALLOW_SEED', false);
 
+// Free AI backgrounds (Cloudflare Workers AI). Optional: the feature stays off without a token.
+const AI_API_TOKEN = readString('CF_AI_API_TOKEN', { required: false, defaultValue: '' });
+const AI_DAILY_LIMIT = readInt('AI_DAILY_LIMIT', { defaultValue: 20, min: 1, max: 1000 });
+const AI_HOST_HOURLY_LIMIT = readInt('AI_HOST_HOURLY_LIMIT', { defaultValue: 5, min: 1, max: 100 });
+
 const wantsR2 = raw('MEDIA_STORAGE') === 'r2' || Boolean(raw('R2_ACCOUNT_ID') || raw('R2_BUCKET'))
   || (/^[a-f0-9]{32}$/i.test(raw('CLOUDINARY_API_KEY') || '') && /^[a-f0-9]{64}$/i.test(raw('CLOUDINARY_API_SECRET') || ''));
 const CLOUDINARY_CLOUD_NAME = readString('CLOUDINARY_CLOUD_NAME', { required: !wantsR2 });
@@ -239,6 +244,9 @@ module.exports = Object.freeze({
   ENABLE_BEARER_FALLBACK,
   BCRYPT_ROUNDS,
   ALLOW_SEED,
+  AI_API_TOKEN,
+  AI_DAILY_LIMIT,
+  AI_HOST_HOURLY_LIMIT,
   CLOUDINARY_CLOUD_NAME,
   CLOUDINARY_API_KEY,
   CLOUDINARY_API_SECRET,

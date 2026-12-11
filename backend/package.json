@@ -10,7 +10,7 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
-    "test": "node test/cardService.test.js && node test/mediaController.test.js && node test/excelController.test.js && node test/r2Storage.test.js",
+    "test": "node test/cardService.test.js && node test/mediaController.test.js && node test/excelController.test.js && node test/r2Storage.test.js && node test/aiBackground.test.js",
     "seed": "node seed.js"
   },
   "dependencies": {

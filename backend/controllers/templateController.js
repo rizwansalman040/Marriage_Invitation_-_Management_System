@@ -14,6 +14,7 @@ const MediaAsset = require('../models/MediaAsset');
 const { registerMedia, importExistingMedia, saveWithMedia } = require('../services/mediaLibrary');
 const { ensureTemplateGif, toDownloadUrl } = require('../services/cardService');
 const r2 = require('../services/r2Storage');
+const { generateBackground: createAiBackground } = require('../services/aiBackground');
 
 const SIMPLE_FIELDS = ['brideName', 'groomName', 'eventTitle', 'venue', 'eventDate', 'fontStyle', 'eventTime', 'mapUrl', 'cardWidth', 'cardHeight'];
 const COLOR_KEYS = ['primary', 'secondary', 'accent', 'text', 'background'];
@@ -218,4 +219,14 @@ const getGifDownload = asyncHandler(async (req, res) => {
   res.set('Cache-Control', 'no-store').json({ url: toDownloadUrl(template.exportGifUrl) });
 });
 
-module.exports = { listTemplates, getTemplate, createTemplate, updateTemplate, deleteTemplate, uploadLayer, getGifDownload };
+/**
+ * POST /api/host/templates/ai-background - creates a free AI background preview.
+ * Input: JSON { style, eventTitle?, notes?, cardWidth?, cardHeight? }.
+ * Output: 200 { success, image } where image is a JPEG data URL. Nothing is stored yet.
+ */
+const generateBackground = asyncHandler(async (req, res) => {
+  const buffer = await createAiBackground(req.body);
+  res.set('Cache-Control', 'no-store').json({ success: true, image: `data:image/jpeg;base64,${buffer.toString('base64')}` });
+});
+
+module.exports = { generateBackground, listTemplates, getTemplate, createTemplate, updateTemplate, deleteTemplate, uploadLayer, getGifDownload };

@@ -6,11 +6,9 @@ import { useToast } from '../../context/ToastContext';
 import { reportFormErrors } from '../../lib/formErrors';
 import { DEFAULT_COLORS, EVENT_SUGGESTIONS, FONT_STYLES, formatDate, toDateInput } from '../../lib/format';
 import CardPreview from './CardPreview';
-import LayerEditor from './LayerEditor';
+import AiBackgroundPanel from './AiBackgroundPanel';
 import SharedMedia from './SharedMedia';
-import GifUpload from './GifUpload';
 import TemplateGifDownload, { startTemplateGifDownload } from './TemplateGifDownload';
-import { useAuth } from '../../context/AuthContext';
 import FormField from '../ui/FormField';
 import Spinner from '../ui/Spinner';
 import ConfirmDialog from '../ui/ConfirmDialog';
@@ -83,7 +81,6 @@ const fromTemplate = (t) => ({
 /** Create, edit and delete card templates, with a live preview. */
 export default function TemplateStudio({ templates, onChanged, templateApi = hostApi, onCreateFamily }) {
   const toast = useToast();
-  const { user } = useAuth();
   const [editing, setEditing] = useState(null); // template object being edited, or null for "new"
   const [form, setForm] = useState(emptyForm);
   const [file, setFile] = useState(null);
@@ -94,12 +91,10 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
   const [toDelete, setToDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [customSize, setCustomSize] = useState(false);
-  const [editorVersion, setEditorVersion] = useState(0);
+  const [editorVersion, setEditorVersion] = useState(0); // resets the file input
   const [libraryBackground, setLibraryBackground] = useState(null);
   const [mediaRefresh, setMediaRefresh] = useState(0);
-  const [gifUploading, setGifUploading] = useState(false);
   const [savedTemplate, setSavedTemplate] = useState(null);
-  const draftKey = `wedding-layout:${user?._id}:${editing?._id || 'new'}`;
 
   // Local preview of the chosen file; released when it changes.
   useEffect(() => {
@@ -181,7 +176,6 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
 
   const handleSubmit = async (event) => {
     event.preventDefault();
-    if (gifUploading) return;
     const formElement = event.currentTarget;
     setServerError('');
     const downloadAfterSave = event.nativeEvent.submitter?.value === 'download';
@@ -204,11 +198,6 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
         const background = file || (libraryBackground ? null : await makeBlankBackground(form.cardWidth, form.cardHeight, form.themeColors.primary));
         result = await templateApi.createTemplate(payload, background);
         toast.success('Template created.');
-      }
-      try {
-        localStorage.removeItem(draftKey);
-      } catch {
-        toast.error('Template saved. This browser couldn’t clear the old local draft.');
       }
       startNew();
       setSavedTemplate(result.template);
@@ -332,9 +321,14 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
           </div>
         </fieldset>
 
+        {templateApi.generateBackground && (
+          <AiBackgroundPanel api={templateApi} eventTitle={form.eventTitle} cardWidth={form.cardWidth} cardHeight={form.cardHeight}
+            disabled={busy} onUse={(generated) => { setFile(generated); setLibraryBackground(null); setErrors((e) => ({ ...e, file: undefined })); }} />
+        )}
+
         <FormField
           id="baseImage"
-          label="Upload background image"
+          label="Or upload your own background image"
           error={err('file')}
           hint="PNG, JPG or WebP up to 5 MB. Save the template to add the image to the library."
         >
@@ -349,18 +343,13 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
               setLibraryBackground(asset);
             }} />
         </section>
-        <GifUpload api={templateApi} onBusyChange={setGifUploading} onUploaded={() => setMediaRefresh((value) => value + 1)} />
-        <section aria-label="Uploaded GIFs" className="space-y-2">
-          <h3 className="text-lg">Uploaded GIFs</h3>
-          <SharedMedia api={templateApi} expanded kind="gif" refresh={mediaRefresh} />
-        </section>
 
         <div className="flex flex-wrap gap-2">
-          <button type="submit" className="btn btn-primary" disabled={busy || gifUploading}>
+          <button type="submit" className="btn btn-primary" disabled={busy}>
             {busy && <Spinner />}
             {editing ? 'Save changes' : 'Create template'}
           </button>
-          <button type="submit" value="download" className="btn btn-outline" disabled={busy || gifUploading}>
+          <button type="submit" value="download" className="btn btn-outline" disabled={busy}>
             Save and download GIF
           </button>
         </div>
@@ -377,12 +366,17 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
 
       <div className="space-y-4">
         <div className="card p-4 lg:sticky lg:top-4">
-          <h3 className="mb-3 text-lg">Card editor</h3>
+          <h3 className="mb-3 text-lg">Live preview</h3>
           {libraryBackground && <p className="my-2 text-sm">Background selected from the shared library</p>}
-          {form.layers === null && <CardPreview values={form} imageUrl={previewImage} label="Live preview of the invitation card" />}
-          <LayerEditor key={`${draftKey}:${editorVersion}`} values={form} imageUrl={previewImage} layers={form.layers}
-            draftKey={draftKey} mediaApi={templateApi} mediaRefresh={mediaRefresh} onUpload={templateApi.uploadLayer}
-            onChange={(layers) => setForm((value) => ({ ...value, layers }))} />
+          <CardPreview values={form} imageUrl={previewImage} label="Live preview of the invitation card" />
+          {Array.isArray(form.layers) && (
+            <div className="mt-3 space-y-2 text-sm">
+              <p>This template uses an older custom layout.</p>
+              <button type="button" className="btn btn-outline btn-sm" onClick={() => setForm((value) => ({ ...value, layers: null }))}>
+                Switch to the standard layout
+              </button>
+            </div>
+          )}
         </div>
       </div>
 

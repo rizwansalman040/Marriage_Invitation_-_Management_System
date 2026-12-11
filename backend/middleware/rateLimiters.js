@@ -1,6 +1,7 @@
 'use strict';
 
 const rateLimit = require('express-rate-limit');
+const env = require('../config/env');
 
 const FIFTEEN_MINUTES = 15 * 60 * 1000;
 
@@ -40,4 +41,20 @@ const rsvpLimiter = createLimiter({
   message: 'Too many RSVP submissions from this connection. Please try again in a few minutes.',
 });
 
-module.exports = { globalLimiter, authLimiter, rsvpLimiter };
+/** AI_HOST_HOURLY_LIMIT design generations / hour / host (keyed by user, not IP). */
+const aiHostLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: env.AI_HOST_HOURLY_LIMIT,
+  keyGenerator: (req) => `host:${req.user?.id || 'anonymous'}`,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  handler: (req, res) => {
+    res.status(429).json({
+      success: false,
+      code: 'AI_HOST_LIMIT',
+      message: `You can generate ${env.AI_HOST_HOURLY_LIMIT} designs per hour. Please try again later or upload your own background.`,
+    });
+  },
+});
+
+module.exports = { globalLimiter, authLimiter, rsvpLimiter, aiHostLimiter };

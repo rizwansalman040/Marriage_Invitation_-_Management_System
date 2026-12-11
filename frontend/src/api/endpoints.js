@@ -77,6 +77,7 @@ export const hostApi = {
   hideMedia: (id) => data(api.put(`/host/media/${id}/hidden`)),
   restoreMedia: (id) => data(api.delete(`/host/media/${id}/hidden`)),
   uploadLayer: (file, kind) => data(api.post('/host/layer-media', buildTemplateFormData({ kind }, file), uploadOptions)),
+  generateBackground: (payload) => data(api.post('/host/templates/ai-background', payload, { timeout: 90000 })),
   listTemplates: (params) => data(api.get('/host/templates', { params })),
   createTemplate: (values, file) => data(api.post('/host/templates', buildTemplateFormData(values, file))),
   updateTemplate: (id, values, file) => data(api.put(`/host/templates/${id}`, buildTemplateFormData(values, file))),
