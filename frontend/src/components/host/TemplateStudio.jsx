@@ -6,9 +6,9 @@ import { useToast } from '../../context/ToastContext';
 import { reportFormErrors } from '../../lib/formErrors';
 import { DEFAULT_COLORS, EVENT_SUGGESTIONS, FONT_STYLES, formatDate, toDateInput } from '../../lib/format';
 import CardPreview from './CardPreview';
-import AiBackgroundPanel from './AiBackgroundPanel';
+import AiDesignPanel from './AiDesignPanel';
 import SharedMedia from './SharedMedia';
-import TemplateGifDownload, { startTemplateGifDownload } from './TemplateGifDownload';
+import TemplateGifDownload from './TemplateGifDownload';
 import FormField from '../ui/FormField';
 import Spinner from '../ui/Spinner';
 import ConfirmDialog from '../ui/ConfirmDialog';
@@ -38,6 +38,12 @@ function makeBlankBackground(width, height, color) {
   });
 }
 
+const ANIMATIONS = [
+  { value: 'none', label: 'No motion (still card)' },
+  { value: 'sparkle', label: 'Twinkling sparkles' },
+  { value: 'petals', label: 'Falling petals' },
+];
+
 const COLOR_FIELDS = [
   { key: 'primary', label: 'Primary' },
   { key: 'secondary', label: 'Secondary' },
@@ -53,6 +59,8 @@ const emptyForm = () => ({
   eventDate: '',
   eventTime: '',
   mapUrl: '',
+  message: '',
+  animation: 'none',
   cardWidth: 1000,
   cardHeight: 1400,
   layers: null,
@@ -69,6 +77,8 @@ const fromTemplate = (t) => ({
   eventDate: toDateInput(t.eventDate),
   eventTime: t.eventTime || '',
   mapUrl: t.mapUrl || '',
+  message: t.message || '',
+  animation: t.animation || 'none',
   cardWidth: t.cardWidth ?? '',
   cardHeight: t.cardHeight ?? '',
   layers: t.layers ?? null,
@@ -95,6 +105,7 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
   const [libraryBackground, setLibraryBackground] = useState(null);
   const [mediaRefresh, setMediaRefresh] = useState(0);
   const [savedTemplate, setSavedTemplate] = useState(null);
+  const [aiVersion, setAiVersion] = useState(0);
 
   // Local preview of the chosen file; released when it changes.
   useEffect(() => {
@@ -178,7 +189,6 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
     event.preventDefault();
     const formElement = event.currentTarget;
     setServerError('');
-    const downloadAfterSave = event.nativeEvent.submitter?.value === 'download';
     const next = validate();
     setErrors(next);
     if (reportFormErrors(formElement, next, toast.error)) return;
@@ -200,17 +210,10 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
         toast.success('Template created.');
       }
       startNew();
+      setAiVersion((value) => value + 1); // a fresh AI panel for the next template
       setSavedTemplate(result.template);
       setMediaRefresh((value) => value + 1);
       onChanged();
-      if (downloadAfterSave) {
-        try {
-          const { url } = await templateApi.getTemplateGif(result.template._id);
-          await startTemplateGifDownload(url);
-        } catch {
-          toast.error('Template saved. The GIF download could not start. Use Download template GIF to try again.');
-        }
-      }
     } catch (err) {
       const normalized = normalizeError(err);
       setErrors((current) => ({ ...current, ...normalized.fieldErrors }));
@@ -276,6 +279,15 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
           <FormField id="venue" label="Venue" required error={err('venue')} className="sm:col-span-2">
             <input id="venue" className="input" value={form.venue} onChange={set('venue')} maxLength={160} />
           </FormField>
+          <FormField id="message" label="Message on the card (optional)" error={err('message')} hint="For example: Dinner and dancing to follow." className="sm:col-span-2">
+            <input id="message" className="input" value={form.message} onChange={set('message')} maxLength={160} />
+          </FormField>
+        </div>
+
+        <details className="rounded-lg border border-ivory-300 p-3">
+          <summary className="cursor-pointer text-sm font-medium">More card options (size, fonts, colours, map link, RSVP deadline)</summary>
+          <div className="mt-3 space-y-4">
+        <div className="grid gap-4 sm:grid-cols-2">
           <FormField id="mapUrl" label="Map link (optional)" error={err('mapUrl')} className="sm:col-span-2">
             <input id="mapUrl" type="url" className="input" value={form.mapUrl} onChange={set('mapUrl')} maxLength={500} />
           </FormField>
@@ -288,7 +300,6 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
             </select>
           </FormField>
         </div>
-
         <FormField id="cardSize" label="Card size">
           <select id="cardSize" className="input" value={customSize || selectedSize < 0 ? 'custom' : selectedSize} onChange={(event) => {
             const size = CARD_SIZES[event.target.value];
@@ -320,9 +331,11 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
             ))}
           </div>
         </fieldset>
+          </div>
+        </details>
 
         {templateApi.generateBackground && (
-          <AiBackgroundPanel api={templateApi} eventTitle={form.eventTitle} cardWidth={form.cardWidth} cardHeight={form.cardHeight}
+          <AiDesignPanel key={aiVersion} api={templateApi} eventTitle={form.eventTitle} cardWidth={form.cardWidth} cardHeight={form.cardHeight}
             disabled={busy} onUse={(generated) => { setFile(generated); setLibraryBackground(null); setErrors((e) => ({ ...e, file: undefined })); }} />
         )}
 
@@ -344,13 +357,20 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
             }} />
         </section>
 
+        <section aria-label="Card output" className="space-y-2 rounded-lg border border-ivory-300 p-4">
+          <h3 className="text-lg">Card output</h3>
+          <FormField id="animation" label="Motion for the GIF" error={err('animation')}
+            hint="With motion the GIF is a real animation. Without it the GIF is a single still frame. The JPEG is always a still image.">
+            <select id="animation" className="input" value={form.animation} onChange={set('animation')}>
+              {ANIMATIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+            </select>
+          </FormField>
+        </section>
+
         <div className="flex flex-wrap gap-2">
           <button type="submit" className="btn btn-primary" disabled={busy}>
             {busy && <Spinner />}
-            {editing ? 'Save changes' : 'Create template'}
-          </button>
-          <button type="submit" value="download" className="btn btn-outline" disabled={busy}>
-            Save and download GIF
+            {editing ? 'Save changes' : 'Save template'}
           </button>
         </div>
         {savedTemplate && (
@@ -358,7 +378,7 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
             <p role="status" className="text-sm">{savedTemplate.eventTitle} template saved.</p>
             <TemplateGifDownload api={templateApi} templateId={savedTemplate._id} />
             {onCreateFamily && <button type="button" className="btn btn-primary btn-sm" onClick={() => onCreateFamily(savedTemplate)}>
-              Create a family card and RSVP link
+              Create a family link
             </button>}
           </div>
         )}
@@ -369,6 +389,7 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
           <h3 className="mb-3 text-lg">Live preview</h3>
           {libraryBackground && <p className="my-2 text-sm">Background selected from the shared library</p>}
           <CardPreview values={form} imageUrl={previewImage} label="Live preview of the invitation card" />
+          {form.animation !== 'none' && <p className="mt-2 text-xs text-stone-600">Motion ({ANIMATIONS.find((item) => item.value === form.animation)?.label.toLowerCase()}) is added when the GIF is created, so it is not shown in this still preview.</p>}
           {Array.isArray(form.layers) && (
             <div className="mt-3 space-y-2 text-sm">
               <p>This template uses an older custom layout.</p>
@@ -383,7 +404,7 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
       <section className="lg:col-span-2" aria-label="Your templates">
         <h2 className="mb-3 text-2xl">Your templates</h2>
         {templates.length === 0 ? (
-          <EmptyState title="No templates yet" text="Create your first template above. Every family card is built from one." />
+          <EmptyState title="No templates yet" text="Create your first template above. Every family link is built from one." />
         ) : (
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {templates.map((t) => (
@@ -394,7 +415,7 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
                   <p className="text-xs text-stone-600">{formatDate(t.eventDate)}</p>
                   <div className="mt-3 flex flex-wrap gap-2">
                     <button type="button" className="btn btn-outline btn-sm" onClick={() => startEdit(t)}>Edit</button>
-                    {onCreateFamily && <button type="button" className="btn btn-primary btn-sm" onClick={() => onCreateFamily(t)}>Create family card</button>}
+                    {onCreateFamily && <button type="button" className="btn btn-primary btn-sm" onClick={() => onCreateFamily(t)}>Create family link</button>}
                     <TemplateGifDownload api={templateApi} templateId={t._id} />
                     <button type="button" className="btn btn-ghost btn-sm text-red-700" onClick={() => setToDelete(t)}>Delete</button>
                   </div>

@@ -88,37 +88,56 @@ const getInvite = asyncHandler(async (req, res) => {
   res.json({ success: true, invite: toInviteDTO(invite) });
 });
 
+/** Copies the host's invited-guest choice from a validated body onto an invite (clearing the unused side). */
+function applyInvited(invite, body) {
+  if (body.invitedMode === 'members') {
+    invite.invitedMode = 'members';
+    invite.invitedMembers = (body.invitedMembers || []).map((member) => ({ name: member.name, relation: member.relation || 'other' }));
+    invite.invitedTotal = undefined;
+  } else if (body.invitedMode === 'total') {
+    invite.invitedMode = 'total';
+    invite.invitedTotal = body.invitedTotal;
+    invite.invitedMembers = [];
+  }
+}
+
+const MAX_TOKEN_ATTEMPTS = 5;
+
 /**
- * POST /api/host/invites - creates a family invitation and its personalized card.
- * Input: { familyHeadName, templateId, phone? }.
- * Output: 201 { success, invite } where invite includes gifUrl, inviteToken and
- * inviteLink (FRONTEND_PUBLIC_URL/invite/<token>); 404 when the template is not theirs.
+ * POST /api/host/invites - creates a family link and its personalized card.
+ * Input: { familyHeadName, templateId, phone?, invitedMode?: 'members'|'total', invitedMembers?, invitedTotal? }.
+ * Output: 201 { success, invite } where invite includes gifUrl, inviteToken and inviteLink
+ * (FRONTEND_PUBLIC_URL/invite/<Name_hex>); 404 when the template is not theirs.
+ * The token is random; if it ever collides with an existing one a new token is drawn.
  */
 const createInvite = asyncHandler(async (req, res) => {
   const { familyHeadName, templateId, phone } = req.body;
   const template = await loadOwnTemplate(templateId, req.user.id);
 
-  const invite = new FamilyInvite({
-    host: req.user.id,
-    template: template._id,
-    familyHeadName,
-    inviteToken: makeInviteToken(familyHeadName),
-    phone: phone || '',
-  });
-  await ensureCard(invite, template);
-  try {
-    await invite.save();
-  } catch (error) {
-    await deleteAsset(invite.cardPublicId);
-    throw error;
+  for (let attempt = 1; attempt <= MAX_TOKEN_ATTEMPTS; attempt += 1) {
+    const invite = new FamilyInvite({
+      host: req.user.id,
+      template: template._id,
+      familyHeadName,
+      inviteToken: makeInviteToken(familyHeadName),
+      phone: phone || '',
+    });
+    applyInvited(invite, req.body);
+    await ensureCard(invite, template); // the card shows the link, so a new token needs a new card
+    try {
+      await invite.save();
+    } catch (error) {
+      await deleteAsset(invite.cardPublicId);
+      if (error.code === 11000 && error.keyPattern?.inviteToken && attempt < MAX_TOKEN_ATTEMPTS) continue;
+      throw error;
+    }
+    return res.status(201).json({ success: true, invite: toInviteDTO({ ...invite.toObject(), template }) });
   }
-
-  const dto = toInviteDTO({ ...invite.toObject(), template });
-  res.status(201).json({ success: true, invite: dto });
+  throw new AppError('A unique family link could not be created. Please try again.', 500, { code: 'TOKEN_COLLISION' });
 });
 
 /**
- * PUT /api/host/invites/:id - edits head name, phone and/or template.
+ * PUT /api/host/invites/:id - edits head name, phone, template and/or the invited guests. The link never changes.
  * The card is rebuilt only when the head name or the template changed.
  * Input: params.id, body { familyHeadName?, templateId?, phone? }.
  * Output: 200 { success, invite, cardRegenerated }.
@@ -131,7 +150,7 @@ const updateInvite = asyncHandler(async (req, res) => {
   const previousCardId = invite.cardPublicId;
   if (familyHeadName !== undefined) invite.familyHeadName = familyHeadName;
   if (phone !== undefined) invite.phone = phone || '';
-
+  applyInvited(invite, req.body); // the link (inviteToken) is immutable, so a shared link keeps working
   const template = await loadOwnTemplate(templateId || invite.template, req.user.id);
   if (templateId) invite.template = template._id;
 

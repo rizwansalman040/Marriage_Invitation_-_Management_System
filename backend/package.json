@@ -10,13 +10,14 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
-    "test": "node test/cardService.test.js && node test/mediaController.test.js && node test/excelController.test.js && node test/r2Storage.test.js && node test/aiBackground.test.js",
-    "seed": "node seed.js"
+    "test": "node test/aiImages.test.js && node test/cardService.test.js && node test/excelController.test.js && node test/excelFeed.test.js && node test/familyLinks.test.js && node test/legacyMigration.test.js && node test/mediaController.test.js && node test/r2Storage.test.js && node test/storageSmoke.test.js",
+    "seed": "node seed.js",
+    "storage:smoke": "node scripts/storage-smoke.js",
+    "storage:migrate": "node scripts/migrate-legacy-media.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.750.0",
     "bcryptjs": "^2.4.3",
-    "cloudinary": "^2.5.1",
     "compression": "^1.7.5",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",

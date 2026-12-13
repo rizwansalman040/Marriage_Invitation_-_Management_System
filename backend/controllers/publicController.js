@@ -36,6 +36,17 @@ function toRsvpDTO(invite) {
   };
 }
 
+/** What the host invited for this family (null for invitations created before the host entered it). */
+function toInvitedDTO(invite) {
+  const count = FamilyInvite.countInvited(invite);
+  if (count === null) return null;
+  return {
+    mode: invite.invitedMode,
+    count,
+    members: invite.invitedMode === 'members' ? (invite.invitedMembers || []).map((m) => ({ name: m.name, relation: m.relation || 'other' })) : [],
+  };
+}
+
 /**
  * GET /api/invites/public/:inviteToken - what the family head's page needs.
  * Input: params.inviteToken. Output: 200 { success, invite: { familyHeadName,
@@ -45,7 +56,7 @@ function toRsvpDTO(invite) {
  */
 const getPublicInvite = asyncHandler(async (req, res) => {
   const invite = await FamilyInvite.findOne({ inviteToken: req.params.inviteToken })
-    .select('familyHeadName gifUrl rsvpMode rsvpStatus totalCount members isLocked template host')
+    .select('familyHeadName gifUrl rsvpMode rsvpStatus totalCount members isLocked template host invitedMode invitedTotal invitedMembers')
     .populate({ path: 'template', select: TEMPLATE_PUBLIC_FIELDS })
     .lean();
   await assertAvailable(invite);
@@ -62,6 +73,7 @@ const getPublicInvite = asyncHandler(async (req, res) => {
       isLocked: Boolean(invite.isLocked),
       isPastDeadline,
       canEdit: !invite.isLocked && !isPastDeadline,
+      invited: toInvitedDTO(invite),
       rsvp: toRsvpDTO(invite),
     },
     event: {

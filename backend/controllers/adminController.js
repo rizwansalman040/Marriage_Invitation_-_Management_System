@@ -116,7 +116,7 @@ const deleteHost = asyncHandler(async (req, res) => {
   await HiddenMedia.deleteMany({ user: host._id });
   await User.deleteOne({ _id: host._id });
 
-  // Best-effort cleanup of the images in Cloudinary (never fails the request).
+  // Best-effort cleanup of the stored images (never fails the request).
   await Promise.allSettled(cards.map(deleteAsset));
 
   res.json({ success: true, message: 'Host and all of their data were deleted.' });

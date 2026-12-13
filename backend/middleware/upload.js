@@ -8,7 +8,7 @@ const ALLOWED_MIME = ['image/gif', 'image/png', 'image/jpeg', 'image/webp'];
 
 /**
  * Multer keeps the upload in memory (no disk writes), so it can be streamed
- * straight to Cloudinary. Only one image, max 5 MB, only gif/png/jpg/webp.
+ * straight to Cloudflare R2. Only one image, max 5 MB, only gif/png/jpg/webp.
  * (The file's real content is verified again in services/uploadService.js.)
  */
 const upload = multer({
@@ -24,4 +24,16 @@ const upload = multer({
 /** Accepts an optional single file in the "baseImage" form field. */
 const uploadBaseImage = upload.single('baseImage');
 
-module.exports = { uploadBaseImage, MAX_BYTES };
+const REFERENCE_MIME = ['image/jpeg', 'image/pjpeg', 'image/jpg', 'image/gif'];
+
+/** Accepts an optional single JPG or GIF in the "referenceImage" field (a style reference for the AI). */
+const uploadReferenceImage = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_BYTES, files: 1, fields: 20, fieldSize: 20 * 1024 },
+  fileFilter(req, file, cb) {
+    if (REFERENCE_MIME.includes(file.mimetype)) return cb(null, true);
+    return cb(new AppError('The reference image must be a JPG or a GIF.', 400, { code: 'BAD_REFERENCE' }));
+  },
+}).single('referenceImage');
+
+module.exports = { uploadBaseImage, uploadReferenceImage, MAX_BYTES };

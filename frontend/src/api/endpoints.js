@@ -18,7 +18,7 @@ export const authApi = {
 };
 
 export const adminApi = {
-  getTemplateGif: (id) => data(api.get(`/admin/templates/${id}/gif-download`, { timeout: 120000 })),
+  getTemplateGif: (id, format = 'gif') => data(api.get(`/admin/templates/${id}/gif-download`, { params: { format }, timeout: 120000 })),
   listMedia: (params) => data(api.get('/admin/media', { params })),
   hideMedia: (id) => data(api.put(`/admin/media/${id}/hidden`)),
   restoreMedia: (id) => data(api.delete(`/admin/media/${id}/hidden`)),
@@ -43,7 +43,7 @@ export const adminApi = {
  */
 export function buildTemplateFormData(values, file) {
   const form = new FormData();
-  ['brideName', 'groomName', 'eventTitle', 'venue', 'eventDate', 'fontStyle', 'rsvpDeadline', 'eventTime', 'mapUrl', 'cardWidth', 'cardHeight'].forEach((key) => {
+  ['brideName', 'groomName', 'eventTitle', 'venue', 'eventDate', 'fontStyle', 'rsvpDeadline', 'eventTime', 'mapUrl', 'message', 'animation', 'cardWidth', 'cardHeight'].forEach((key) => {
     if (values[key] !== undefined && values[key] !== null) form.append(key, values[key]);
   });
   Object.entries(values.themeColors || {}).forEach(([key, value]) => {
@@ -69,7 +69,7 @@ export function saveBlob(blob, filename) {
 }
 
 export const hostApi = {
-  getTemplateGif: (id) => data(api.get(`/host/templates/${id}/gif-download`, { timeout: 120000 })),
+  getTemplateGif: (id, format = 'gif') => data(api.get(`/host/templates/${id}/gif-download`, { params: { format }, timeout: 120000 })),
   excelStatus: () => data(api.get('/host/excel')),
   connectExcel: () => data(api.post('/host/excel')),
   disconnectExcel: () => data(api.delete('/host/excel')),
@@ -77,7 +77,9 @@ export const hostApi = {
   hideMedia: (id) => data(api.put(`/host/media/${id}/hidden`)),
   restoreMedia: (id) => data(api.delete(`/host/media/${id}/hidden`)),
   uploadLayer: (file, kind) => data(api.post('/host/layer-media', buildTemplateFormData({ kind }, file), uploadOptions)),
-  generateBackground: (payload) => data(api.post('/host/templates/ai-background', payload, { timeout: 90000 })),
+  aiModels: () => data(api.get('/host/ai/models')),
+  /** Multipart: model, designPrompt, eventTitle?, cardWidth?, cardHeight?, textOnly?, referenceImage? (JPG/GIF). */
+  generateBackground: (form) => data(api.post('/host/templates/ai-background', form, { timeout: 120000 })),
   listTemplates: (params) => data(api.get('/host/templates', { params })),
   createTemplate: (values, file) => data(api.post('/host/templates', buildTemplateFormData(values, file))),
   updateTemplate: (id, values, file) => data(api.put(`/host/templates/${id}`, buildTemplateFormData(values, file))),

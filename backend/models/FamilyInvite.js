@@ -19,6 +19,16 @@ const memberSchema = new mongoose.Schema(
   { _id: false }
 );
 
+// Who the host invited. Different from the RSVP answer: invited = the host's plan, confirmed = what the family replied.
+const INVITED_MODES = Object.freeze(['members', 'total']);
+const invitedMemberSchema = new mongoose.Schema(
+  {
+    name: { type: String, required: true, trim: true, maxlength: 80 },
+    relation: { type: String, enum: RELATIONS, default: 'other' },
+  },
+  { _id: false }
+);
+
 const familyInviteSchema = new mongoose.Schema(
   {
     host: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
@@ -31,6 +41,14 @@ const familyInviteSchema = new mongoose.Schema(
       unique: true, // creates the unique index used by the public endpoints
       immutable: true,
       default: () => crypto.randomBytes(24).toString('hex'),
+    },
+    // Invited guests (host's list). Not set on invitations created before this field existed.
+    invitedMode: { type: String, enum: INVITED_MODES },
+    invitedTotal: { type: Number, min: 1, max: MAX_TOTAL_COUNT }, // 'total' mode, includes the family head
+    invitedMembers: {
+      type: [invitedMemberSchema],
+      default: [],
+      validate: { validator: (list) => list.length <= MAX_MEMBERS, message: `A family can have at most ${MAX_MEMBERS} members.` },
     },
     gifUrl: { type: String, default: '' },
     cardPublicId: { type: String, default: '' },
@@ -90,6 +108,31 @@ function countAttending(invite) {
   return 1 + members.length + kids;
 }
 
+/**
+ * How many people the host invited from this family (the family head counts once).
+ * 'members' mode: head + listed members. 'total' mode: the entered total. Older invitations: null (not set).
+ *
+ * @param {{invitedMode?: string, invitedTotal?: number, invitedMembers?: Array}} invite
+ * @returns {number|null}
+ */
+function countInvited(invite) {
+  if (!invite) return null;
+  if (invite.invitedMode === 'members') return 1 + (Array.isArray(invite.invitedMembers) ? invite.invitedMembers.length : 0);
+  if (invite.invitedMode === 'total') return Math.max(1, Number(invite.invitedTotal) || 1);
+  return null;
+}
+
+/** The invited-count rule as an aggregation expression (0 when the invited count was never set). */
+const invitedCountExpr = Object.freeze({
+  $switch: {
+    branches: [
+      { case: { $eq: ['$invitedMode', 'members'] }, then: { $add: [1, { $size: { $ifNull: ['$invitedMembers', []] } }] } },
+      { case: { $eq: ['$invitedMode', 'total'] }, then: { $ifNull: ['$invitedTotal', 1] } },
+    ],
+    default: 0,
+  },
+});
+
 /** The same rule as an aggregation expression, usable inside $group/$project. */
 const attendingCountExpr = Object.freeze({
   $switch: {
@@ -125,6 +168,9 @@ familyInviteSchema.methods.attendingCount = function attendingCount() {
 const FamilyInvite = mongoose.model('FamilyInvite', familyInviteSchema);
 
 FamilyInvite.countAttending = countAttending;
+FamilyInvite.countInvited = countInvited;
+FamilyInvite.invitedCountExpr = invitedCountExpr;
+FamilyInvite.INVITED_MODES = INVITED_MODES;
 FamilyInvite.attendingCountExpr = attendingCountExpr;
 FamilyInvite.RELATIONS = RELATIONS;
 FamilyInvite.RSVP_MODES = RSVP_MODES;

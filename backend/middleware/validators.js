@@ -7,7 +7,8 @@ const FamilyInvite = require('../models/FamilyInvite');
 const { cleanText } = require('../utils/sanitize');
 
 const HEX_COLOR = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
-const TOKEN_PATTERN = /^(?:[a-f0-9]{48}|[A-Za-z0-9_]{1,40}-[a-f0-9]{12})$/;
+// Accepted link shapes: the current "Mr_King_<16 hex>", the earlier "Mr_King-<12 hex>", and plain 48-hex tokens.
+const TOKEN_PATTERN = /^(?:[a-f0-9]{48}|[A-Za-z0-9_]{1,40}-[a-f0-9]{12}|[A-Za-z0-9_]{1,40}_[a-f0-9]{16})$/;
 const PHONE_PATTERN = /^[0-9+()\-\s]*$/;
 
 // ---------------------------------------------------------------------------
@@ -114,6 +115,9 @@ function templateRules(partial) {
     body('eventTime').optional({ values: 'falsy' }).isString().bail().matches(/^(?:[01]\d|2[0-3]):[0-5]\d$/),
     body('mapUrl').optional({ values: 'falsy' }).isString().bail().isLength({ max: 500 }).bail()
       .isURL({ protocols: ['https'], require_protocol: true, disallow_auth: true }).withMessage('Enter an HTTPS map link.'),
+    body('message').optional({ values: 'falsy' }).isString().bail().customSanitizer(cleanText).isLength({ max: 160 })
+      .withMessage('The message can be up to 160 characters.'),
+    body('animation').optional().isIn(Template.ANIMATIONS).withMessage(`Animation must be one of: ${Template.ANIMATIONS.join(', ')}.`),
     body('cardWidth').optional().isInt({ min: 500, max: 2500 }).toInt(),
     body('cardHeight').optional().isInt({ min: 600, max: 2500 }).toInt(),
     requiredOrOptional('eventDate', 'Event date', partial)
@@ -144,9 +148,11 @@ function templateRules(partial) {
 const templateIdRules = [idParam('id')];
 
 const aiBackgroundRules = [
-  body('style').isIn(require('../services/aiBackground').STYLE_KEYS).withMessage('Choose a design style.'),
+  body('model').isIn(['model-1', 'model-2', 'model-3', 'model-4']).withMessage('Choose a model.'),
+  body('designPrompt').isString().withMessage('Describe the design you want.').bail().customSanitizer(cleanText)
+    .isLength({ min: 5, max: 1000 }).withMessage('Describe the design in 5 to 1000 characters.'),
   body('eventTitle').optional({ values: 'falsy' }).isString().isLength({ max: 60 }).withMessage('Event is too long.'),
-  body('notes').optional({ values: 'falsy' }).isString().isLength({ max: 200 }).withMessage('Notes can be up to 200 characters.'),
+  body('textOnly').optional({ values: 'falsy' }).isBoolean().withMessage('textOnly must be true or false.').toBoolean(),
   body('cardWidth').optional({ values: 'falsy' }).isInt({ min: 500, max: 2500 }).withMessage('Card width must be 500 to 2500.'),
   body('cardHeight').optional({ values: 'falsy' }).isInt({ min: 600, max: 2500 }).withMessage('Card height must be 600 to 2500.'),
 ];
@@ -161,12 +167,26 @@ const phoneRule = body('phone')
   .isLength({ max: 20 }).withMessage('Phone number is too long.')
   .matches(PHONE_PATTERN).withMessage('Phone may contain only digits, spaces, + ( ) and -.');
 
+// How the host describes who is invited: list the members, or enter the total directly (head included).
+const invitedRules = [
+  body('invitedMode').optional({ values: 'falsy' }).isIn(['members', 'total']).withMessage('Choose how to enter the family: list members or enter a total.'),
+  body('invitedTotal').if(body('invitedMode').equals('total'))
+    .isInt({ min: 1, max: FamilyInvite.MAX_TOTAL_COUNT }).withMessage(`The total must be a whole number from 1 to ${FamilyInvite.MAX_TOTAL_COUNT}, including the family head.`).toInt(),
+  body('invitedMembers').if(body('invitedMode').equals('members')).optional()
+    .isArray({ max: FamilyInvite.MAX_MEMBERS }).withMessage(`You can list at most ${FamilyInvite.MAX_MEMBERS} members.`),
+  body('invitedMembers.*.name').if(body('invitedMode').equals('members')).isString().bail().customSanitizer(cleanText)
+    .isLength({ min: 1, max: 80 }).withMessage('Each member needs a name of up to 80 characters.'),
+  body('invitedMembers.*.relation').if(body('invitedMode').equals('members')).optional({ values: 'falsy' })
+    .isIn(FamilyInvite.RELATIONS).withMessage('Choose a valid relation.'),
+];
+
 const inviteCreateRules = [
   body('familyHeadName').isString().withMessage('Family head name is required.').bail()
     .customSanitizer(cleanText)
     .isLength({ min: 2, max: 120 }).withMessage('Family head name must be 2 to 120 characters.'),
   body('templateId').isMongoId().withMessage('Choose a valid template.'),
   phoneRule,
+  ...invitedRules,
 ];
 
 const inviteUpdateRules = [
@@ -176,6 +196,7 @@ const inviteUpdateRules = [
     .isLength({ min: 2, max: 120 }).withMessage('Family head name must be 2 to 120 characters.'),
   body('templateId').optional().isMongoId().withMessage('Choose a valid template.'),
   phoneRule,
+  ...invitedRules,
 ];
 
 const inviteListRules = [

@@ -5,6 +5,7 @@ import { normalizeError } from '../../api/axios';
 import { useToast } from '../../context/ToastContext';
 import { copyText, relationLabel } from '../../lib/format';
 import CardActions from './CardActions';
+import InvitedGuestsFields, { invitedFromInvite, invitedToPayload, validateInvited } from './InvitedGuestsFields';
 import StatusBadge from '../ui/StatusBadge';
 import Spinner from '../ui/Spinner';
 
@@ -15,7 +16,9 @@ export default function FamilyCard({ invite, onChange, onDelete }) {
   const [busy, setBusy] = useState('');
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState({ familyHeadName: invite.familyHeadName, phone: invite.phone });
+  const [invitedDraft, setInvitedDraft] = useState(() => invitedFromInvite(invite));
   const [draftError, setDraftError] = useState('');
+  const [invitedError, setInvitedError] = useState('');
 
   const run = async (name, action, successMessage) => {
     setBusy(name);
@@ -44,17 +47,20 @@ export default function FamilyCard({ invite, onChange, onDelete }) {
       return;
     }
     setDraftError('');
+    const invitedProblem = validateInvited(invitedDraft).invited;
+    setInvitedError(invitedProblem || '');
+    if (invitedProblem) return;
     const ok = await run(
       'edit',
-      () => hostApi.updateInvite(invite._id, { familyHeadName: draft.familyHeadName.trim(), phone: draft.phone.trim() }),
-      'Family updated.'
+      () => hostApi.updateInvite(invite._id, { familyHeadName: draft.familyHeadName.trim(), phone: draft.phone.trim(), ...invitedToPayload(invitedDraft) }),
+      'Family updated. The link you shared still works.'
     );
     if (ok) setEditing(false);
   };
 
   const copyLink = async () => {
     const ok = await copyText(invite.inviteLink);
-    if (ok) toast.success('Invite link copied.');
+    if (ok) toast.success('Family link copied.');
     else toast.error('Could not copy. Select the link and copy it manually.');
   };
 
@@ -80,8 +86,9 @@ export default function FamilyCard({ invite, onChange, onDelete }) {
         <div className="flex items-center gap-2">
           {invite.isLocked && <span className="badge badge-locked">Locked</span>}
           <StatusBadge status={invite.rsvpStatus} />
-          <span className="min-w-[4.5rem] text-right text-sm font-semibold tabular-nums text-maroon-800">
-            {invite.attendingCount} {invite.attendingCount === 1 ? 'guest' : 'guests'}
+          <span className="min-w-[7rem] text-right text-sm tabular-nums text-maroon-800">
+            <span className="block font-semibold">{invite.attendingCount} confirmed</span>
+            <span className="block text-xs text-stone-500">{invite.invitedCount === null ? 'invited: not set' : `${invite.invitedCount} invited`}</span>
           </span>
         </div>
       </div>
@@ -89,7 +96,18 @@ export default function FamilyCard({ invite, onChange, onDelete }) {
       {open && (
         <div id={panelId} className="space-y-4 border-t border-ivory-300 bg-ivory-50 p-4">
           <div>
-            <h3 className="text-base">Response</h3>
+            <h3 className="text-base">Invited</h3>
+            <p className="mt-1 text-sm text-stone-700">
+              {invite.invitedCount === null
+                ? 'You have not entered how many people are invited from this family. Use Edit family to add it.'
+                : <>{invite.invitedCount} {invite.invitedCount === 1 ? 'guest' : 'guests'} invited
+                  {invite.invitedMode === 'members' && invite.invitedMembers.length > 0 && <>: {invite.familyHeadName}, {invite.invitedMembers.map((m) => `${m.name} (${relationLabel(m.relation)})`).join(', ')}</>}
+                  {invite.invitedMode === 'total' && ' (total including the family head)'}.</>}
+            </p>
+          </div>
+
+          <div>
+            <h3 className="text-base">Response (confirmed by the family)</h3>
             {invite.rsvpStatus === 'pending' && <p className="mt-1 text-sm text-stone-600">No response yet.</p>}
             {invite.rsvpStatus === 'declined' && <p className="mt-1 text-sm text-stone-600">This family will not attend.</p>}
             {invite.rsvpStatus === 'confirmed' && invite.rsvpMode === 'quick' && (
@@ -128,7 +146,7 @@ export default function FamilyCard({ invite, onChange, onDelete }) {
             )}
             <div className="space-y-3">
               <div>
-                <label htmlFor={`link-${invite._id}`} className="label">Invite link</label>
+                <label htmlFor={`link-${invite._id}`} className="label">Family link</label>
                 <div className="flex gap-2">
                   <input id={`link-${invite._id}`} readOnly value={invite.inviteLink} className="input" onFocus={(e) => e.target.select()} />
                   <button type="button" className="btn btn-primary btn-sm" onClick={copyLink}>Copy</button>
@@ -141,7 +159,7 @@ export default function FamilyCard({ invite, onChange, onDelete }) {
                   {busy === 'card' && <Spinner />}Regenerate card
                 </button>
                 <button type="button" className="btn btn-outline btn-sm" onClick={() => setEditing((e) => !e)}>
-                  {editing ? 'Cancel edit' : 'Edit name'}
+                  {editing ? 'Cancel edit' : 'Edit family'}
                 </button>
                 <button type="button" className="btn btn-ghost btn-sm text-red-700" onClick={() => onDelete(invite)}>Delete</button>
               </div>
@@ -164,6 +182,10 @@ export default function FamilyCard({ invite, onChange, onDelete }) {
                   <div>
                     <label htmlFor={`phone-${invite._id}`} className="label">Phone</label>
                     <input id={`phone-${invite._id}`} className="input" value={draft.phone} maxLength={20} onChange={(e) => setDraft((d) => ({ ...d, phone: e.target.value }))} />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <InvitedGuestsFields value={invitedDraft} onChange={setInvitedDraft} error={invitedError} idPrefix={`edit-${invite._id}`} />
+                    <p className="mt-2 text-xs text-stone-500">Changing the name or the guests never changes the link you already shared.</p>
                   </div>
                   <div className="flex items-end">
                     <button type="submit" className="btn btn-primary btn-sm" disabled={busy === 'edit'}>

@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const asset = { _id: 'shared', publicId: 'art/background', state: 'active', url: 'https://example.com/background.gif' };
+const asset = { _id: 'shared', publicId: 'r2/wedding-invitations/templates/host/background.gif', state: 'active', url: 'https://art.example.test/r2/wedding-invitations/templates/host/background.gif' };
 const hidden = new Map();
 let inUse = false;
 let destroys = 0;
@@ -36,7 +36,7 @@ mock('../models/HiddenMedia', {
 mock('../models/Template', { exists: async () => inUse });
 mock('../config/env', {});
 mock('../services/mediaLibrary', { importExistingMedia: async () => {} });
-mock('../config/cloudinary', { uploader: { destroy: async () => { destroys += 1; return { result: 'ok' }; } } });
+mock('../services/r2Storage', { isR2Key: (key) => /^r2\//.test(key), remove: async () => { destroys += 1; } });
 const media = require('../controllers/mediaController');
 
 function request(handler, id, { view, role = 'host' } = {}) {

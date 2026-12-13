@@ -2,7 +2,6 @@
 
 const MediaAsset = require('../models/MediaAsset');
 const Template = require('../models/Template');
-const env = require('../config/env');
 const AppError = require('../utils/AppError');
 const { randomUUID } = require('node:crypto');
 const r2 = require('./r2Storage');
@@ -11,8 +10,7 @@ const formatOf = (url) => /\.(gif|png|jpe?g|webp)$/i.exec(url || '')?.[1].toLowe
 
 async function registerMedia({ publicId, url }, name) {
   const format = formatOf(url);
-  const prefix = `https://res.cloudinary.com/${env.CLOUDINARY_CLOUD_NAME}/image/upload/`;
-  if (!format || (!r2.owns(publicId, url) && (!/^[a-z\d_/-]+$/i.test(publicId || '') || !url.startsWith(prefix)))) return;
+  if (!format || !r2.owns(publicId, url)) return;
   const fields = { publicId, url, name: String(name || 'Uploaded artwork').slice(0, 120), format };
   try {
     await MediaAsset.updateOne({ publicId }, { $setOnInsert: fields }, { upsert: true });

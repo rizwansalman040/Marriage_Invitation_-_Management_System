@@ -8,7 +8,6 @@ const AppError = require('../utils/AppError');
 const asyncHandler = require('../utils/asyncHandler');
 const { parsePagination, pageMeta } = require('../utils/pagination');
 const { importExistingMedia } = require('../services/mediaLibrary');
-const r2 = require('../services/r2Storage');
 
 const list = asyncHandler(async (req, res) => {
   await importExistingMedia();
@@ -16,7 +15,7 @@ const list = asyncHandler(async (req, res) => {
   const hidden = await HiddenMedia.distinct('asset', { user: req.user.id });
   const view = req.query.view;
   const filter = { state: 'active' };
-  if (r2.useR2 && !(view === 'all' && req.user.role === 'admin')) filter.publicId = /^r2\//;
+  if (!(view === 'all' && req.user.role === 'admin')) filter.publicId = /^r2\//;
   if (req.query.kind === 'gif') filter.format = 'gif';
   if (req.query.kind === 'image') filter.format = { $ne: 'gif' };
   if (view === 'hidden') filter._id = { $in: hidden };

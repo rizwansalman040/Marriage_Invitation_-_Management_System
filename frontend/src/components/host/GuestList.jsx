@@ -138,8 +138,8 @@ export default function GuestList({ templates, refreshKey, onChanged, onGoToCrea
         ) : data.invites.length === 0 ? (
           <EmptyState
             title={filtered ? 'No families match' : 'No families yet'}
-            text={filtered ? 'Try clearing the search or filters.' : 'Create a card for your first family to get started.'}
-            action={!filtered && <button type="button" className="btn btn-primary" onClick={onGoToCreate}>Create a family card</button>}
+            text={filtered ? 'Try clearing the search or filters.' : 'Create a link for your first family to get started.'}
+            action={!filtered && <button type="button" className="btn btn-primary" onClick={onGoToCreate}>Create a family link</button>}
           />
         ) : (
           <ul className="space-y-3">

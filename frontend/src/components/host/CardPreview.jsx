@@ -3,9 +3,8 @@ import { DEFAULT_COLORS, FONT_CSS, formatDate } from '../../lib/format';
 import { LayerCanvas } from './LayerEditor';
 
 /**
- * Live approximation of the generated card. The real card is drawn by
- * Cloudinary from the same settings; this preview uses the same layout and
- * proportions (sizes scale with the card width using container units).
+ * Live approximation of the generated card. The real card is drawn by the server
+ * from the same settings; this preview uses a similar layout and proportions (sizes scale with the card width using container units).
  */
 export default function CardPreview({ values, imageUrl, familyName = 'Mr. & Mrs. Sample Family', label }) {
   if (Array.isArray(values.layers)) return <LayerCanvas values={values} imageUrl={imageUrl} layers={values.layers} />;
@@ -35,6 +34,7 @@ export default function CardPreview({ values, imageUrl, familyName = 'Mr. & Mrs.
       {line({ top: '7cqw', fontSize: '5.8cqw', fontWeight: 700, color: colors.accent }, values.eventTitle || 'Event title')}
       {line({ top: '15.5cqw', fontSize: '7.4cqw', color: colors.text }, couple)}
       {line({ top: '50%', transform: 'translateY(-50%)', fontSize: '5cqw', color: colors.accent }, familyName)}
+      {values.message && line({ top: '66%', fontSize: '3.2cqw', fontStyle: 'italic', color: colors.text }, values.message)}
       {line({ bottom: '18cqw', fontSize: '4.2cqw', color: colors.text }, [formatDate(values.eventDate), values.eventTime].filter(Boolean).join(' at ') || 'Event date')}
       {line({ bottom: '11.5cqw', fontSize: '3.4cqw', color: colors.text }, values.venue || 'Venue')}
     </div>

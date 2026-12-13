@@ -4,13 +4,15 @@ const Template = require('../models/Template');
 const FamilyInvite = require('../models/FamilyInvite');
 const asyncHandler = require('../utils/asyncHandler');
 const { csvRow } = require('../utils/csv');
+const { buildInviteLink } = require('../utils/serializers');
 
 const countWhere = (status) => ({ $sum: { $cond: [{ $eq: ['$rsvpStatus', status] }, 1, 0] } });
 
 /**
  * GET /api/host/dashboard - live summary for the host's banner.
  * Input: none. Output: 200 { success, summary: { totalFamilies, responded, pending,
- * confirmedFamilies, declinedFamilies, totalConfirmedGuests } }.
+ * confirmedFamilies, declinedFamilies, totalConfirmedGuests, totalInvitedGuests,
+ * familiesWithoutInvitedCount } }. Invited = the host's list; confirmed = what families replied.
  * "responded" = confirmed + declined. Guest totals use the single headcount rule
  * in the FamilyInvite model.
  */
@@ -25,6 +27,8 @@ const getSummary = asyncHandler(async (req, res) => {
         declinedFamilies: countWhere('declined'),
         pendingFamilies: countWhere('pending'),
         totalConfirmedGuests: { $sum: FamilyInvite.attendingCountExpr },
+        totalInvitedGuests: { $sum: FamilyInvite.invitedCountExpr },
+        familiesWithoutInvitedCount: { $sum: { $cond: [{ $in: ['$invitedMode', ['members', 'total']] }, 0, 1] } },
       },
     },
   ]);
@@ -39,9 +43,34 @@ const getSummary = asyncHandler(async (req, res) => {
       confirmedFamilies: data.confirmedFamilies || 0,
       declinedFamilies: data.declinedFamilies || 0,
       totalConfirmedGuests: data.totalConfirmedGuests || 0,
+      totalInvitedGuests: data.totalInvitedGuests || 0,
+      familiesWithoutInvitedCount: data.familiesWithoutInvitedCount || 0,
     },
   });
 });
+
+/**
+ * The CSV rows for one family: a "Head" row (or one "Quick count" row), then the confirmed members.
+ * Families that have not confirmed list the members the host invited, as "Invited member" rows.
+ * Columns: head, event, status, row type, name, relation, kids, confirmed total, invite link, invited total.
+ */
+function csvRowsForInvite(invite, event) {
+  const total = FamilyInvite.countAttending(invite);
+  const base = [invite.familyHeadName, event, invite.rsvpStatus];
+  const invited = FamilyInvite.countInvited(invite);
+  const link = buildInviteLink(invite.inviteToken);
+  const rows = [];
+  if (invite.rsvpStatus === 'confirmed' && invite.rsvpMode === 'quick') {
+    rows.push([...base, 'Quick count', '', '', '', total, link, invited ?? '']);
+    return rows;
+  }
+  rows.push([...base, 'Head', invite.familyHeadName, 'head', '', total, link, invited ?? '']);
+  (invite.members || []).forEach((m) => rows.push([...base, 'Member', m.name, m.relation, m.kidsCount || 0, '', '', '']));
+  if (invite.rsvpStatus !== 'confirmed' && invite.invitedMode === 'members') {
+    (invite.invitedMembers || []).forEach((m) => rows.push([...base, 'Invited member', m.name, m.relation || 'other', '', '', '', '']));
+  }
+  return rows;
+}
 
 /**
  * GET /api/host/export.csv - the grouped guest list as a CSV download.
@@ -69,7 +98,10 @@ const exportCsv = asyncHandler(async (req, res) => {
       'Name',
       'Relation',
       'Kids Count',
-      'Family Total Guests',
+      'Family Total Guests', // confirmed attending (0 until the family replies)
+      // Added after the original columns, so workbooks that refer to the first eight keep working.
+      'Invite Link',
+      'Invited Guests', // what the host invited (blank when never entered)
     ])
   );
 
@@ -78,17 +110,7 @@ const exportCsv = asyncHandler(async (req, res) => {
     // eslint-disable-next-line no-restricted-syntax
     for await (const invite of cursor) {
       const event = eventByTemplate.get(String(invite.template)) || '';
-      const total = FamilyInvite.countAttending(invite);
-      const base = [invite.familyHeadName, event, invite.rsvpStatus];
-
-      if (invite.rsvpStatus === 'confirmed' && invite.rsvpMode === 'quick') {
-        res.write(csvRow([...base, 'Quick count', '', '', '', total]));
-      } else {
-        res.write(csvRow([...base, 'Head', invite.familyHeadName, 'head', '', total]));
-        (invite.members || []).forEach((m) => {
-          res.write(csvRow([...base, 'Member', m.name, m.relation, m.kidsCount || 0, '']));
-        });
-      }
+      csvRowsForInvite(invite, event).forEach((row) => res.write(csvRow(row)));
     }
   } catch (err) {
     // A terminated response lets the client report a failed download.
@@ -98,4 +120,4 @@ const exportCsv = asyncHandler(async (req, res) => {
   res.end();
 });
 
-module.exports = { getSummary, exportCsv };
+module.exports = { getSummary, exportCsv, csvRowsForInvite };

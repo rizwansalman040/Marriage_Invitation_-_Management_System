@@ -2,135 +2,113 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
+const sharp = require('sharp');
 
-const cloudinaryModule = require.resolve('../config/cloudinary');
-const serializersModule = require.resolve('../utils/serializers');
-const uploads = [];
-require.cache[require.resolve('../config/env')] = { loaded: true, exports: {} };
-require.cache[cloudinaryModule] = {
-  exports: {
-    uploader: {
-      async upload(source, options) {
-        uploads.push({ source, options });
-        return {
-          secure_url: `https://res.cloudinary.com/demo/image/upload/${options.public_id}.gif`,
-          public_id: options.public_id,
-        };
-      },
-    },
-  },
-};
-require.cache[serializersModule] = {
-  exports: { buildInviteLink: (token) => `https://weddings.example/invite/${token}` },
-};
+const env = { FRONTEND_PUBLIC_URL: 'https://invite.example.test', R2_PUBLIC_URL: 'https://art.example.test', R2_PUBLIC_URL_ALIASES: [] };
+require.cache[require.resolve('../config/env')] = { loaded: true, exports: env };
 
-const { ensureCard, buildCardUrl, buildTemplateGifDownload, computeFingerprint } = require('../services/cardService');
-const { parseLayout } = require('../utils/cardLayout');
+const stored = new Map();
+const puts = [];
+const removed = [];
+const isR2Key = (key) => /^r2\/wedding-invitations\/[a-z\d/_.-]+$/i.test(String(key));
+require.cache[require.resolve('../services/r2Storage')] = { loaded: true, exports: {
+  isR2Key,
+  owns: (key, url) => isR2Key(key) && url === `${env.R2_PUBLIC_URL}/${key}`,
+  put: async (key, body, contentType, options = {}) => { puts.push({ key, body, contentType, options }); stored.set(key, body); return { url: `${env.R2_PUBLIC_URL}/${key}`, publicId: key }; },
+  read: async (key) => ({ body: stored.get(key) }),
+  remove: async (key) => { removed.push(key); },
+} };
+
+const { ensureCard, ensureTemplateExport, computeFingerprint, buildLayers } = require('../services/cardService');
 const Template = require('../models/Template');
+
+const backgroundKey = 'r2/wedding-invitations/templates/host/background.jpg';
 const template = {
-  _id: 'template',
-  baseAssetUrl: 'https://res.cloudinary.com/demo/image/upload/v1/background.gif',
-  brideName: 'Elsie',
-  groomName: 'Robin',
-  eventTitle: 'Wedding reception',
+  _id: 'template-1',
+  host: 'host-1',
+  baseAssetUrl: `${env.R2_PUBLIC_URL}/${backgroundKey}`,
+  basePublicId: backgroundKey,
+  brideName: 'Ayesha',
+  groomName: 'Ali',
+  eventTitle: 'Barat',
+  eventDate: '2027-01-15',
+  venue: 'Town hall',
+  message: 'Dinner and dancing to follow',
+  cardWidth: 600,
+  cardHeight: 840,
 };
+const info = (buffer) => sharp(buffer, { pages: -1 }).metadata();
 
-test('a template GIF downloads as artwork without an active family invitation', () => {
-  const url = buildTemplateGifDownload(template);
-  assert.match(url, /Sample%20Family/);
-  assert.match(url, /\/f_gif,fl_attachment:invitation-template\//);
-  assert.doesNotMatch(url, /confirm%20your%20family|weddings\.example/);
-  assert.equal(buildTemplateGifDownload({ ...template, baseAssetUrl: 'https://example.com/no-cloudinary.png' }), '');
+test.before(async () => {
+  stored.set(backgroundKey, await sharp({ create: { width: 600, height: 840, channels: 3, background: '#7a1f2b' } }).jpeg().toBuffer());
 });
 
-test('a GIF layer on a still background becomes the animated base without changing text order', () => {
-  const gifUrl = 'https://res.cloudinary.com/demo/image/upload/v2/animated.gif';
-  const text = (value) => ({
-    kind: 'text', field: '', text: value, font: 'Arial', size: 4, color: '#ffffff',
-    x: 50, y: 55, width: 90, rotation: 0,
-  });
-  const stillTemplate = {
-    ...template, baseAssetUrl: template.baseAssetUrl.replace('.gif', '.png'),
-    cardWidth: 400, cardHeight: 600,
-    layers: [text('Behind'), { kind: 'gif', publicId: 'animated', url: gifUrl, width: 25, height: 20, x: 37.5, y: 57, rotation: 0 }, text('Above')],
-  };
-  const url = buildTemplateGifDownload(stillTemplate);
-  assert.match(url, /\/c_fit,w_100,h_120\/u_background\/c_fill,w_400,h_600\//);
-  assert.match(url, /Behind.*fl_layer_apply,g_center,x_-50,y_42.*Above/);
-  assert.ok(url.endsWith('/v2/animated.gif'));
-});
-
-test('saved layers render in order with responsive coordinates and personalized text', () => {
-  const owner = '507f1f77bcf86cd799439011';
-  const mediaPath = `wedding-invitations/layer-media/${owner}/flowers`;
-  const media = { id: 'flowers', kind: 'gif', x: 25, y: 75, width: 20, height: 10, rotation: 15,
-    url: `https://res.cloudinary.com/demo/image/upload/v1/${mediaPath}.gif` };
-  const name = { id: 'name', kind: 'text', field: 'guest', x: 50, y: 40, width: 80, height: 10, rotation: 0,
-    text: '', font: 'Arial', size: 5, color: '#ffeebb', italic: false, bold: true };
-  const layers = parseLayout(JSON.stringify([media, name]), owner, 'demo');
-  const custom = { ...template, layers, cardWidth: 1000, cardHeight: 1400 };
-  const url = buildCardUrl(custom, 'Alex & family');
-  assert.ok(url.includes(`l_${mediaPath.replaceAll('/', ':')},c_fit,w_200,h_140/a_15/fl_layer_apply,g_center,x_-250,y_350`));
-  assert.ok(url.includes('l_text:Arial_50_bold_center:Alex%20%26%20family'));
-  assert.ok(url.indexOf('l_wedding-') < url.indexOf('l_text:'));
-  assert.notEqual(computeFingerprint(custom, 'Alex'), computeFingerprint({ ...custom, layers: [...layers].reverse() }, 'Alex'));
-  assert.throws(() => parseLayout(JSON.stringify([media]), '507f1f77bcf86cd799439012', 'demo'), /own account/);
-  const shared = new Map([[media.url, { url: media.url, publicId: mediaPath, format: 'gif' }]]);
-  assert.equal(parseLayout(JSON.stringify([media]), 'new-user', 'demo', shared)[0].publicId, mediaPath);
-  assert.throws(() => parseLayout(JSON.stringify([media]), owner, 'demo', new Map()), /shared library/);
-});
-
-test('stores a personalized GIF with the family link and reuses an unchanged stored card', async () => {
-  const token = 'a'.repeat(48);
-  const invite = { _id: 'card', host: 'host', familyHeadName: 'Alex & family', inviteToken: token };
-
+test('a personalized card is a real GIF carrying the family link, and an unchanged card is reused', async () => {
+  const invite = { _id: 'invite-1', host: 'host-1', familyHeadName: 'Mr King', inviteToken: 'Mr_King_a7f29c8e41b05d93' };
   assert.equal(await ensureCard(invite, template), true);
-  assert.equal(uploads[0].options.format, 'gif');
-  assert.match(uploads[0].source, /Alex%20%26%20family/);
-  assert.match(uploads[0].source, new RegExp(`weddings\\.example%252Finvite%252F${token}`));
-  assert.ok(invite.gifUrl.endsWith('.gif'));
-  assert.ok(invite.cardPublicId);
+  assert.match(invite.gifUrl, /^https:\/\/art\.example\.test\/r2\/wedding-invitations\/cards\/host-1\/invite-1-[0-9a-f-]{36}\.gif$/);
+  assert.equal(puts.at(-1).contentType, 'image/gif');
+  assert.equal(puts.at(-1).body.toString('ascii', 0, 3), 'GIF');
+  const layers = buildLayers(template, 'Mr King', `${env.FRONTEND_PUBLIC_URL}/invite/${invite.inviteToken}`).layers;
+  assert.ok(layers.some((layer) => layer.text === `${env.FRONTEND_PUBLIC_URL}/invite/${invite.inviteToken}`));
+  assert.ok(layers.some((layer) => layer.text === 'Dinner and dancing to follow'));
+  const count = puts.length;
   assert.equal(await ensureCard(invite, template), false);
-  assert.equal(uploads.length, 1);
-  assert.equal(await ensureCard(invite, template, { force: true }), true);
-  assert.notEqual(uploads[0].options.public_id, uploads[1].options.public_id);
+  assert.equal(puts.length, count);
+  assert.equal(await ensureCard({ ...invite, familyHeadName: 'Mr Khan' }, template), true);
 });
 
-test('fails before upload when the template has no usable Cloudinary background', async () => {
-  const invite = { _id: 'card', host: 'host', familyHeadName: 'Alex', inviteToken: 'b'.repeat(48) };
-  await assert.rejects(
-    ensureCard(invite, { ...template, baseAssetUrl: 'https://example.com/background.gif' }),
-    { code: 'CARD_BACKGROUND_REQUIRED' }
-  );
-  assert.equal(invite.gifUrl, undefined);
+test('a card with sparkle motion is an animated GIF, a JPEG export is a still JPEG', async () => {
+  const sparkle = { ...template, animation: 'sparkle' };
+  const gifDoc = { ...sparkle };
+  assert.equal(await ensureTemplateExport(gifDoc, 'gif'), true);
+  const gif = await info(puts.at(-1).body);
+  assert.equal(gif.format, 'gif');
+  assert.ok(gif.pages > 1, 'the GIF should have several frames');
+  assert.match(puts.at(-1).options.contentDisposition, /attachment; filename="invitation-template\.gif"/);
+
+  const jpegDoc = { ...sparkle };
+  assert.equal(await ensureTemplateExport(jpegDoc, 'jpeg'), true);
+  assert.equal(puts.at(-1).contentType, 'image/jpeg');
+  assert.equal((await info(puts.at(-1).body)).format, 'jpeg');
+  assert.match(jpegDoc.exportJpegUrl, /\.jpg$/);
+  assert.equal(await ensureTemplateExport(jpegDoc, 'jpeg'), false);
 });
 
-test('renders an actionable card error without exposing the private delivery URL', async (t) => {
-  const token = 'c'.repeat(48);
-  const invite = { _id: 'card', host: 'host', familyHeadName: 'Alex', inviteToken: token };
-  const { uploader } = require('../config/cloudinary');
-  t.mock.method(uploader, 'upload', async () => { throw new Error(`Cloudinary rejected /invite/${token}`); });
-  t.mock.method(globalThis, 'fetch', async () => ({
-    ok: false, status: 404, headers: { get: () => `Asset missing at /invite/${token}` },
-  }));
-  await assert.rejects(ensureCard(invite, template), (error) => {
-    assert.equal(error.code, 'CARD_RENDER_FAILED');
-    assert.match(error.message, /Replace it in the editor/);
-    assert.doesNotMatch(error.message, new RegExp(token));
-    return true;
-  });
+test('a still template exports a single-frame GIF and replacing an export removes the old file', async () => {
+  const doc = { ...template, animation: 'none' };
+  await ensureTemplateExport(doc, 'gif');
+  assert.equal((await info(puts.at(-1).body)).pages ?? 1, 1);
+  const first = doc.exportGifPublicId;
+  doc.venue = 'Another hall';
+  await ensureTemplateExport(doc, 'gif');
+  assert.notEqual(doc.exportGifPublicId, first);
+  assert.ok(removed.includes(first));
+});
+
+test('every look setting changes the fingerprint, so cards rebuild when they should', () => {
+  const base = computeFingerprint(template, 'Mr King');
+  for (const change of [{ message: 'x' }, { animation: 'petals' }, { venue: 'y' }, { cardWidth: 700 }]) {
+    assert.notEqual(computeFingerprint({ ...template, ...change }, 'Mr King'), base);
+  }
+  assert.notEqual(computeFingerprint(template, 'Mr King', 'jpeg'), base);
+  assert.equal(computeFingerprint(template, ' Mr   King '), base);
+});
+
+test('a template that still points at the earlier image service renders from its public address', async () => {
+  const { renderCard } = require('../services/r2CardRenderer');
+  const legacy = { ...template, basePublicId: 'wedding-invitations/templates/old', baseAssetUrl: 'https://res.cloudinary.com/demo/image/upload/v1/bg.jpg' };
+  const calls = [];
+  const rendered = await renderCard(legacy, [], { load: async (key, url) => { calls.push(url); return stored.get(backgroundKey); } });
+  assert.equal(rendered.contentType, 'image/gif');
+  assert.deepEqual(calls, [legacy.baseAssetUrl]);
+  await assert.rejects(renderCard({ ...legacy, baseAssetUrl: 'https://evil.example/x.jpg' }, []), { code: 'CARD_BACKGROUND_REQUIRED' });
 });
 
 test('allows an RSVP deadline on the event day and rejects later dates', async () => {
   const document = new Template({
-    host: '507f1f77bcf86cd799439011',
-    baseAssetUrl: template.baseAssetUrl,
-    brideName: template.brideName,
-    groomName: template.groomName,
-    eventTitle: template.eventTitle,
-    eventDate: '2027-01-15',
-    rsvpDeadline: '2027-01-15',
-    venue: 'Town hall',
+    host: '507f1f77bcf86cd799439011', baseAssetUrl: template.baseAssetUrl, brideName: 'A', groomName: 'B',
+    eventTitle: 'Barat', eventDate: '2027-01-15', rsvpDeadline: '2027-01-15', venue: 'Town hall',
   });
   await document.validate();
   assert.equal(Template.isPastDeadline(document, new Date('2027-01-15T12:00:00Z')), false);

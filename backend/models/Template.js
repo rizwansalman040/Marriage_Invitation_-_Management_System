@@ -3,6 +3,7 @@
 const mongoose = require('mongoose');
 
 const FONT_STYLES = Object.freeze(['classic', 'elegant', 'modern', 'bold']);
+const ANIMATIONS = Object.freeze(['none', 'sparkle', 'petals']);
 const HEX_COLOR = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
 
 /**
@@ -48,6 +49,10 @@ const templateSchema = new mongoose.Schema(
     venue: { type: String, required: [true, 'Venue is required.'], trim: true, maxlength: 160 },
     eventTime: { type: String, default: '', match: /^(?:[01]\d|2[0-3]):[0-5]\d$|^$/ },
     mapUrl: { type: String, default: '', maxlength: 500, match: /^https:\/\/|^$/i },
+    // Optional line of text drawn on the card (e.g. "Join us for dinner and dancing").
+    message: { type: String, default: '', trim: true, maxlength: 160 },
+    // Built-in motion added when the card GIF is rendered. 'none' = a still GIF.
+    animation: { type: String, enum: ANIMATIONS, default: 'none' },
     cardWidth: { type: Number, min: 500, max: 2500 },
     cardHeight: { type: Number, min: 600, max: 2500 },
     layers: { type: [mongoose.Schema.Types.Mixed], default: undefined },
@@ -61,14 +66,18 @@ const templateSchema = new mongoose.Schema(
     },
     fontStyle: { type: String, enum: FONT_STYLES, default: 'classic' },
     baseAssetUrl: { type: String, required: [true, 'A base image or GIF is required.'], trim: true },
-    // Cloudinary public id of the uploaded base asset. Empty for sample/seeded
-    // assets that are not owned by this account, so they are never "destroyed".
+    // R2 object key of the uploaded base image. Empty for sample/seeded assets that are not
+    // stored in R2, so they are never deleted. Older records may hold a key from the previous
+    // image service; they keep displaying until migrated (see scripts/migrate-legacy-media.js).
     basePublicId: { type: String, default: '', trim: true },
     rsvpDeadline: { type: Date, set: normalizeDeadline },
-    // Cached "Download template GIF" export stored on Cloudinary (rebuilt when the look changes).
+    // Cached sample exports stored in R2 (rebuilt when the look changes).
     exportGifUrl: { type: String, default: '' },
     exportGifPublicId: { type: String, default: '' },
     exportGifFingerprint: { type: String, default: '' },
+    exportJpegUrl: { type: String, default: '' },
+    exportJpegPublicId: { type: String, default: '' },
+    exportJpegFingerprint: { type: String, default: '' },
   },
   { timestamps: true }
 );
@@ -100,5 +109,6 @@ templateSchema.statics.isPastDeadline = function isPastDeadline(template, now = 
 const Template = mongoose.model('Template', templateSchema);
 
 Template.FONT_STYLES = FONT_STYLES;
+Template.ANIMATIONS = ANIMATIONS;
 
 module.exports = Template;

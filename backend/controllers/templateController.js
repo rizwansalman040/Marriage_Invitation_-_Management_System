@@ -8,15 +8,13 @@ const { parsePagination, pageMeta } = require('../utils/pagination');
 const { toTemplateDTO } = require('../utils/serializers');
 const { uploadBaseImage, deleteAsset, detectImageType } = require('../services/uploadService');
 const { parseLayout } = require('../utils/cardLayout');
-const env = require('../config/env');
 const mongoose = require('mongoose');
 const MediaAsset = require('../models/MediaAsset');
 const { registerMedia, importExistingMedia, saveWithMedia } = require('../services/mediaLibrary');
-const { ensureTemplateGif, toDownloadUrl } = require('../services/cardService');
-const r2 = require('../services/r2Storage');
-const { generateBackground: createAiBackground } = require('../services/aiBackground');
+const { ensureTemplateExport, toDownloadUrl } = require('../services/cardService');
+const ai = require('../services/aiImages');
 
-const SIMPLE_FIELDS = ['brideName', 'groomName', 'eventTitle', 'venue', 'eventDate', 'fontStyle', 'eventTime', 'mapUrl', 'cardWidth', 'cardHeight'];
+const SIMPLE_FIELDS = ['brideName', 'groomName', 'eventTitle', 'venue', 'eventDate', 'fontStyle', 'eventTime', 'mapUrl', 'message', 'animation', 'cardWidth', 'cardHeight'];
 const COLOR_KEYS = ['primary', 'secondary', 'accent', 'text', 'background'];
 
 /**
@@ -40,10 +38,10 @@ async function pickTemplateInput(body, owner) {
     const urls = Array.isArray(submitted) ? submitted.slice(0, 16).map((layer) => layer?.url).filter((url) => typeof url === 'string') : [];
     if (urls.length) await importExistingMedia();
     const assets = urls.length ? await MediaAsset.find({
-      state: 'active', url: { $in: urls }, ...(r2.useR2 ? { publicId: /^r2\// } : {}),
+      state: 'active', url: { $in: urls }, publicId: /^r2\//,
     }).lean() : [];
     try {
-      fields.layers = parseLayout(body.layers, owner, env.CLOUDINARY_CLOUD_NAME, new Map(assets.map((asset) => [asset.url, asset])));
+      fields.layers = parseLayout(body.layers, owner, new Map(assets.map((asset) => [asset.url, asset])));
     } catch (error) {
       throw new AppError(error.message, 400, { code: 'INVALID_LAYOUT' });
     }
@@ -81,7 +79,7 @@ async function resolveBackground(req) {
     throw new AppError('Invalid background selection.', 400);
   }
   const asset = await MediaAsset.findOne({
-    _id: backgroundAssetId, state: 'active', format: { $ne: 'gif' }, ...(r2.useR2 ? { publicId: /^r2\// } : {}),
+    _id: backgroundAssetId, state: 'active', format: { $ne: 'gif' }, publicId: /^r2\//,
   }).lean();
   if (!asset) throw new AppError('This background is no longer available.', 404);
   return asset;
@@ -180,6 +178,7 @@ const deleteTemplate = asyncHandler(async (req, res) => {
   await importExistingMedia();
   await template.deleteOne();
   await deleteAsset(template.exportGifPublicId);
+  await deleteAsset(template.exportJpegPublicId);
   res.json({ success: true, message: 'Template deleted.' });
 });
 
@@ -202,31 +201,51 @@ const uploadLayer = asyncHandler(async (req, res) => {
   res.status(201).json({ success: true, url });
 });
 
+/**
+ * GET /api/host/templates/:id/gif-download?format=gif|jpeg - a sample export of the template.
+ * Rendered once, stored in R2, and reused until the template changes.
+ * Output: 200 { url } (the file downloads when opened); 404 when the template is not theirs.
+ */
 const getGifDownload = asyncHandler(async (req, res) => {
   const template = await Template.findOne({ _id: req.params.id, host: req.user.id });
   if (!template) throw new AppError('Template not found.', 404, { code: 'NOT_FOUND' });
-  // Render the GIF once, store it on Cloudinary, and reuse it until the template changes.
-  const changed = await ensureTemplateGif(template);
+  const format = req.query.format === 'jpeg' ? 'jpeg' : 'gif';
+  const changed = await ensureTemplateExport(template, format);
   if (changed) {
+    const key = format === 'jpeg' ? 'Jpeg' : 'Gif';
     await Template.updateOne({ _id: template._id }, {
       $set: {
-        exportGifUrl: template.exportGifUrl,
-        exportGifPublicId: template.exportGifPublicId,
-        exportGifFingerprint: template.exportGifFingerprint,
+        [`export${key}Url`]: template[`export${key}Url`],
+        [`export${key}PublicId`]: template[`export${key}PublicId`],
+        [`export${key}Fingerprint`]: template[`export${key}Fingerprint`],
       },
     });
   }
-  res.set('Cache-Control', 'no-store').json({ url: toDownloadUrl(template.exportGifUrl) });
+  const url = format === 'jpeg' ? template.exportJpegUrl : template.exportGifUrl;
+  res.set('Cache-Control', 'no-store').json({ url: toDownloadUrl(url), format });
 });
 
 /**
- * POST /api/host/templates/ai-background - creates a free AI background preview.
- * Input: JSON { style, eventTitle?, notes?, cardWidth?, cardHeight? }.
- * Output: 200 { success, image } where image is a JPEG data URL. Nothing is stored yet.
+ * GET /api/host/ai/models - the four model slots (label, availability, reference-image support).
  */
-const generateBackground = asyncHandler(async (req, res) => {
-  const buffer = await createAiBackground(req.body);
-  res.set('Cache-Control', 'no-store').json({ success: true, image: `data:image/jpeg;base64,${buffer.toString('base64')}` });
+const listAiModels = asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'no-store').json({ success: true, models: await ai.listModels() });
 });
 
-module.exports = { generateBackground, listTemplates, getTemplate, createTemplate, updateTemplate, deleteTemplate, uploadLayer, getGifDownload };
+/**
+ * POST /api/host/templates/ai-background - creates one AI design preview.
+ * Input: multipart { model, designPrompt, eventTitle?, cardWidth?, cardHeight?, textOnly?, referenceImage? (JPG/GIF) }.
+ * Output: 200 { success, image (JPEG data URL), model, usedReference }. Nothing is stored until the host saves.
+ */
+const generateBackground = asyncHandler(async (req, res) => {
+  const { model, designPrompt, eventTitle, cardWidth, cardHeight, textOnly } = req.body;
+  const result = await ai.generateDesign({
+    modelId: model, designPrompt, eventTitle, width: cardWidth, height: cardHeight,
+    referenceBuffer: req.file?.buffer, allowTextOnly: textOnly === true,
+  });
+  res.set('Cache-Control', 'no-store').json({
+    success: true, image: `data:image/jpeg;base64,${result.buffer.toString('base64')}`, model: result.model, usedReference: result.usedReference,
+  });
+});
+
+module.exports = { listAiModels, generateBackground, listTemplates, getTemplate, createTemplate, updateTemplate, deleteTemplate, uploadLayer, getGifDownload };

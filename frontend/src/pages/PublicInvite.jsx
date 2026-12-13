@@ -71,7 +71,18 @@ export default function PublicInvite() {
     }
   }, [inviteReady, inviteToken]);
 
-  const hydrate = useCallback((rsvp) => {
+  const hydrate = useCallback((rsvp, invited) => {
+    if (rsvp.status === 'pending' && invited) {
+      // Start from what the host entered; the family can still change it.
+      if (invited.mode === 'members') {
+        setMode('detailed');
+        setRows(invited.members.map((member) => newRow(member)));
+      } else {
+        setMode('quick');
+        setTotal(Math.max(1, invited.count));
+      }
+      return;
+    }
     if (rsvp.status === 'declined') setMode('declined');
     else if (rsvp.status === 'confirmed' && rsvp.mode === 'quick') {
       setMode('quick');
@@ -93,7 +104,7 @@ export default function PublicInvite() {
       .getInvite(inviteToken)
       .then((res) => {
         if (!active) return;
-        hydrate(res.invite.rsvp);
+        hydrate(res.invite.rsvp, res.invite.invited);
         setFamilyHeadName(res.invite.familyHeadName);
         setState({ status: 'ready', invite: res.invite, event: res.event, error: '' });
       })
@@ -234,6 +245,12 @@ export default function PublicInvite() {
           <h2 id="rsvp-heading" ref={headingRef} tabIndex={-1} className="text-2xl !text-stone-900 outline-none">
             Dear {invite.familyHeadName}
           </h2>
+          {invite.invited && (
+            <p className="mt-1 text-sm text-stone-700">
+              The hosts have invited <strong>{invite.invited.count} {invite.invited.count === 1 ? 'guest' : 'guests'}</strong> from your family
+              {invite.invited.mode === 'members' && invite.invited.members.length > 0 && <> (you and {invite.invited.members.map((m) => m.name).join(', ')})</>}.
+            </p>
+          )}
 
           {!invite.canEdit ? (
             <div className="mt-3 space-y-3">

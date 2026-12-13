@@ -111,6 +111,12 @@ function createApp() {
 async function startServer() {
   await connectDB();
 
+  const r2Problems = require('./services/r2Storage').configProblems();
+  // eslint-disable-next-line no-console
+  if (r2Problems.length) console.warn(`[storage] Cloudflare R2 is NOT ready, uploads will fail: ${r2Problems.join(' ')}`);
+  // eslint-disable-next-line no-console
+  else console.log('[storage] Cloudflare R2 settings look valid. Run "npm run storage:smoke" for a live check.');
+
   const app = createApp();
   const server = app.listen(env.PORT, () => {
     // eslint-disable-next-line no-console

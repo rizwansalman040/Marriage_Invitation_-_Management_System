@@ -49,7 +49,12 @@ export default function ExcelConnection() {
   return (
     <section className="card max-w-2xl space-y-4 p-5" aria-labelledby="excel-heading">
       <h2 id="excel-heading" className="text-2xl">Connect an Excel workbook</h2>
-      <p className="text-sm">Load the guest list into a worksheet. Refresh the connection to see new RSVPs and edits.</p>
+      <p className="text-sm">Load your family list into a worksheet (read-only: the sheet shows your data, it never changes it). Refresh the connection to see new RSVPs and edits.</p>
+      <p className="text-xs text-stone-600">
+        Each family has a Head row and its members. <strong>Family Total Guests</strong> is what the family confirmed (0 until they reply);
+        <strong> Invited Guests</strong> is the number you entered; <strong>Invite Link</strong> is the family link to copy and send.
+        Pending families also list the members you invited.
+      </p>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       {connected === null && !error && <p role="status" className="text-sm">Checking connection…</p>}
       <div className="flex flex-wrap gap-2">
@@ -76,6 +81,7 @@ export default function ExcelConnection() {
           <li>In Excel, open your workbook and choose <strong>Data → Get Data → From Web</strong>.</li>
           <li>Paste the connection URL. Choose <strong>Basic</strong> and enter <strong>rsvp</strong> as the username and your connection password.</li>
           <li>Choose <strong>Load</strong>. Use <strong>Data → Refresh All</strong> to update the worksheet, or enable refresh on open in the connection properties.</li>
+          <li>If the first refresh fails, wait a minute and refresh again: a free hosting plan can take a short while to wake up.</li>
         </ol>
       </>}
       {notice && <p className="text-sm" role="status">{notice}</p>}

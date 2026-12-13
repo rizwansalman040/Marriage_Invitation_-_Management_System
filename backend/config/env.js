@@ -178,16 +178,69 @@ const ENABLE_BEARER_FALLBACK = readBool('ENABLE_BEARER_FALLBACK', false);
 const BCRYPT_ROUNDS = readInt('BCRYPT_ROUNDS', { defaultValue: 10, min: 8, max: 14 });
 const ALLOW_SEED = readBool('ALLOW_SEED', false);
 
-// Free AI backgrounds (Cloudflare Workers AI). Optional: the feature stays off without a token.
-const AI_API_TOKEN = readString('CF_AI_API_TOKEN', { required: false, defaultValue: '' });
+/**
+ * Reads a secret-like value pasted into a dashboard. Hosting dashboards keep wrapping quotes,
+ * which silently break signatures, so they are removed here.
+ */
+function readSecret(name) {
+  const value = (raw(name) || '').replace(/^(["'`])(.*)\1$/s, '$2').trim();
+  return value;
+}
+
+// ---------------------------------------------------------------------------
+// Cloudflare R2: the only media storage. Validated when first used (see
+// services/r2Storage.js) so a typo never stops the API from booting.
+// ---------------------------------------------------------------------------
+const R2_ACCOUNT_ID = readSecret('R2_ACCOUNT_ID');
+const R2_BUCKET = readSecret('R2_BUCKET');
+const R2_ACCESS_KEY_ID = readSecret('R2_ACCESS_KEY_ID');
+const R2_SECRET_ACCESS_KEY = readSecret('R2_SECRET_ACCESS_KEY');
+const R2_PUBLIC_URL = readSecret('R2_PUBLIC_URL').replace(/\/+$/, '');
+// Earlier public bases (e.g. an old pub-xxx.r2.dev link) that saved records may still use.
+const R2_PUBLIC_URL_ALIASES = (raw('R2_PUBLIC_URL_ALIASES') || '').split(',')
+  .map((item) => item.trim().replace(/\/+$/, '')).filter(Boolean);
+
+// ---------------------------------------------------------------------------
+// AI design generation: four configurable model slots shown in Template Studio.
+// ---------------------------------------------------------------------------
+const AI_PROVIDERS = ['cloudflare', 'openrouter', 'openai', 'gemini'];
+const AI_SLOT_DEFAULTS = [
+  { provider: 'cloudflare', model: '@cf/black-forest-labs/flux-1-schnell' },
+  { provider: 'openrouter', model: 'google/gemini-2.5-flash-image' },
+  { provider: 'openai', model: 'gpt-image-1.5' },
+  { provider: 'gemini', model: 'gemini-3.1-flash-image' },
+];
+const AI_MODELS = Object.freeze(AI_SLOT_DEFAULTS.map((defaults, index) => {
+  const slot = index + 1;
+  const provider = (raw(`MODEL_${slot}_PROVIDER`) || defaults.provider).toLowerCase();
+  if (!AI_PROVIDERS.includes(provider)) {
+    problems.push(`MODEL_${slot}_PROVIDER must be one of ${AI_PROVIDERS.join(', ')} (got "${provider}").`);
+  }
+  const reference = (raw(`MODEL_${slot}_REFERENCE`) || 'auto').toLowerCase();
+  if (!['auto', 'true', 'false'].includes(reference)) {
+    problems.push(`MODEL_${slot}_REFERENCE must be auto, true or false (got "${reference}").`);
+  }
+  return Object.freeze({
+    slot,
+    id: `model-${slot}`,
+    provider,
+    model: raw(`MODEL_${slot}_ID`) || defaults.model,
+    label: raw(`MODEL_${slot}_LABEL`) || `Model ${slot}`,
+    enabled: readBool(`MODEL_${slot}_ENABLED`, true),
+    reference,
+  });
+}));
+const AI_KEYS = Object.freeze({
+  cloudflare: readSecret('CF_AI_API_TOKEN'),
+  openrouter: readSecret('OPENROUTER_API_KEY'),
+  openai: readSecret('OPENAI_API_KEY'),
+  gemini: readSecret('GEMINI_API_KEY'),
+});
+const CF_ACCOUNT_ID = readSecret('CF_ACCOUNT_ID') || R2_ACCOUNT_ID;
+// One shared budget for every provider, so switching models cannot bypass it.
 const AI_DAILY_LIMIT = readInt('AI_DAILY_LIMIT', { defaultValue: 20, min: 1, max: 1000 });
 const AI_HOST_HOURLY_LIMIT = readInt('AI_HOST_HOURLY_LIMIT', { defaultValue: 5, min: 1, max: 100 });
-
-const wantsR2 = raw('MEDIA_STORAGE') === 'r2' || Boolean(raw('R2_ACCOUNT_ID') || raw('R2_BUCKET'))
-  || (/^[a-f0-9]{32}$/i.test(raw('CLOUDINARY_API_KEY') || '') && /^[a-f0-9]{64}$/i.test(raw('CLOUDINARY_API_SECRET') || ''));
-const CLOUDINARY_CLOUD_NAME = readString('CLOUDINARY_CLOUD_NAME', { required: !wantsR2 });
-const CLOUDINARY_API_KEY = readString('CLOUDINARY_API_KEY', { required: !wantsR2 });
-const CLOUDINARY_API_SECRET = readString('CLOUDINARY_API_SECRET', { required: !wantsR2 });
+const AI_TIMEOUT_MS = readInt('AI_TIMEOUT_SECONDS', { defaultValue: 80, min: 10, max: 300 }) * 1000;
 
 // ---------------------------------------------------------------------------
 // Production sanity warnings (not fatal, but worth seeing in the logs)
@@ -244,16 +297,16 @@ module.exports = Object.freeze({
   ENABLE_BEARER_FALLBACK,
   BCRYPT_ROUNDS,
   ALLOW_SEED,
-  AI_API_TOKEN,
+  R2_ACCOUNT_ID,
+  R2_BUCKET,
+  R2_ACCESS_KEY_ID,
+  R2_SECRET_ACCESS_KEY,
+  R2_PUBLIC_URL,
+  R2_PUBLIC_URL_ALIASES: Object.freeze(R2_PUBLIC_URL_ALIASES),
+  AI_MODELS,
+  AI_KEYS,
+  CF_ACCOUNT_ID,
   AI_DAILY_LIMIT,
   AI_HOST_HOURLY_LIMIT,
-  CLOUDINARY_CLOUD_NAME,
-  CLOUDINARY_API_KEY,
-  CLOUDINARY_API_SECRET,
-  MEDIA_STORAGE: wantsR2 ? 'r2' : 'cloudinary',
-  R2_ACCOUNT_ID: raw('R2_ACCOUNT_ID'),
-  R2_ACCESS_KEY_ID: raw('R2_ACCESS_KEY_ID'),
-  R2_SECRET_ACCESS_KEY: raw('R2_SECRET_ACCESS_KEY'),
-  R2_BUCKET: raw('R2_BUCKET'),
-  R2_PUBLIC_URL: raw('R2_PUBLIC_URL'),
+  AI_TIMEOUT_MS,
 });

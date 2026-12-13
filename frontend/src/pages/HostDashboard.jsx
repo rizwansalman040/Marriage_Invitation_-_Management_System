@@ -13,7 +13,7 @@ import ExcelConnection from '../components/host/ExcelConnection';
 
 const TABS = [
   { id: 'guests', label: 'Guest list' },
-  { id: 'create', label: 'Create family card' },
+  { id: 'create', label: 'Create family link' },
   { id: 'templates', label: 'Template studio' },
   { id: 'media', label: 'Shared media' },
   { id: 'excel', label: 'Excel connection' },

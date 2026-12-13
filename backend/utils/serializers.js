@@ -37,6 +37,8 @@ function toTemplateDTO(t) {
     venue: t.venue,
     eventTime: t.eventTime || '',
     mapUrl: t.mapUrl || '',
+    message: t.message || '',
+    animation: t.animation || 'none',
     cardWidth: t.cardWidth,
     cardHeight: t.cardHeight,
     layers: t.layers ?? null,
@@ -80,7 +82,11 @@ function toInviteDTO(invite) {
     rsvpStatus: invite.rsvpStatus,
     totalCount: invite.totalCount || 0,
     members: (invite.members || []).map((m) => ({ name: m.name, relation: m.relation, kidsCount: m.kidsCount || 0 })),
-    attendingCount: FamilyInvite.countAttending(invite),
+    invitedMode: invite.invitedMode || null,
+    invitedMembers: (invite.invitedMembers || []).map((m) => ({ name: m.name, relation: m.relation || 'other' })),
+    invitedTotal: invite.invitedTotal || null,
+    invitedCount: FamilyInvite.countInvited(invite), // what the host invited (null when never entered)
+    attendingCount: FamilyInvite.countAttending(invite), // confirmed attending (after the family's RSVP)
     isLocked: Boolean(invite.isLocked),
     respondedAt: invite.respondedAt || null,
     createdAt: invite.createdAt,
