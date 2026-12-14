@@ -34,7 +34,7 @@ export default function AiDesignPanel({ api, eventTitle, cardWidth, cardHeight, 
     let active = true;
     api.aiModels().then((res) => {
       if (!active) return;
-      setModels(res.models);
+      setModels(res.models.map((item, index) => ({ ...item, label: 'Model ' + (index + 1) })));
       setModelId((current) => current || res.models.find((model) => model.available)?.id || '');
     }).catch((err) => active && setModelsError(getErrorMessage(err)));
     return () => { active = false; };
@@ -76,10 +76,12 @@ export default function AiDesignPanel({ api, eventTitle, cardWidth, cardHeight, 
       if (reference && !conflict) form.append('referenceImage', reference);
       else if (reference && conflict && textOnly) form.append('textOnly', 'true');
       const design = await api.generateBackground(form);
-      setResult(design);
+      setResult({ ...design, model });
       onUse(dataUrlToFile(design.image));
     } catch (err) {
-      setError(getErrorMessage(err));
+      setError(getErrorMessage(err)
+        .replace(/CF_AI_API_TOKEN|GEMINI_API_KEY/g, 'the API key')
+        .replace(/Cloudflare(?: Workers AI)?|Google AI Studio|Gemini|Model 4/gi, model.label));
     } finally {
       setBusy(false);
     }
@@ -133,7 +135,7 @@ export default function AiDesignPanel({ api, eventTitle, cardWidth, cardHeight, 
             <label key={item.id} className={`flex items-start gap-2 rounded-lg border p-3 text-sm ${item.available ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'} ${modelId === item.id ? 'border-maroon-700 bg-maroon-50' : 'border-ivory-300 bg-white'}`}>
               <input type="radio" name="ai-model" className="mt-1 accent-maroon-700" checked={modelId === item.id} disabled={!item.available} onChange={() => { setModelId(item.id); setTextOnly(false); }} />
               <span>
-                <span className="block font-medium">{item.label} <span className="font-normal text-stone-500">({item.provider})</span></span>
+                <span className="block font-medium">{item.label}</span>
                 <span className="block text-xs text-stone-600">
                   {item.available ? (item.supportsReference ? 'Available · takes a reference image' : 'Available · text description only') : (item.note || 'Not available')}
                 </span>

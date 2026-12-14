@@ -2,6 +2,7 @@ export const RELATIONS = [
   { value: 'spouse', label: 'Spouse' },
   { value: 'son', label: 'Son' },
   { value: 'daughter', label: 'Daughter' },
+  { value: 'daughter-in-law', label: 'Daughter-in-law' },
   { value: 'kid', label: 'Kid' },
   { value: 'other', label: 'Other' },
 ];

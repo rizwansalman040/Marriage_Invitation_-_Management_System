@@ -68,10 +68,10 @@ export default function HostDashboard() {
     [loadSummary, loadTemplates]
   );
 
-  const handleExport = async () => {
+  const handleExport = async (layout) => {
     setExporting(true);
     try {
-      await hostApi.downloadGuestList();
+      await hostApi.downloadGuestList(layout);
     } catch (err) {
       toast.error(getErrorMessage(err));
     } finally {

@@ -3,7 +3,7 @@
 const crypto = require('crypto');
 const mongoose = require('mongoose');
 
-const RELATIONS = Object.freeze(['spouse', 'son', 'daughter', 'kid', 'other']);
+const RELATIONS = Object.freeze(['spouse', 'son', 'daughter', 'daughter-in-law', 'kid', 'other']);
 const RSVP_MODES = Object.freeze(['detailed', 'quick']);
 const RSVP_STATUSES = Object.freeze(['pending', 'confirmed', 'declined']);
 

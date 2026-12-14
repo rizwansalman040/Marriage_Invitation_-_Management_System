@@ -1,5 +1,13 @@
 import { api } from './axios';
 
+async function downloadDraft(path, values, file, format = 'jpeg') {
+  const response = await api.post(path, buildTemplateFormData(values, file), {
+    params: { format }, responseType: 'blob', timeout: 120000,
+  });
+  if (response.data.type !== 'image/' + format) throw new Error('Unexpected card download format');
+  return response.data;
+}
+
 const data = (promise) => promise.then((response) => {
   if (!response.data || typeof response.data !== 'object' || Array.isArray(response.data)) {
     const error = new Error('Unexpected API response');
@@ -31,7 +39,7 @@ export const adminApi = {
   listInvitations: (params) => data(api.get('/admin/invitations', { params })),
   removeInvitation: (id) => data(api.delete(`/admin/invitations/${id}`)),
   listShared: (page) => data(api.get('/admin/templates/shared', { params: { page, limit: 12 } })),
-  downloadDraft: (values, file) => data(api.post('/admin/templates/download', buildTemplateFormData(values, file), { responseType: 'blob', timeout: 60000 })),
+  downloadDraft: (values, file, format) => downloadDraft('/admin/templates/download', values, file, format),
   listTemplates: (params) => data(api.get('/admin/templates', { params })),
   createTemplate: (values, file) => data(api.post('/admin/templates', buildTemplateFormData(values, file))),
   updateTemplate: (id, values, file) => data(api.put(`/admin/templates/${id}`, buildTemplateFormData(values, file))),
@@ -85,7 +93,7 @@ export const hostApi = {
   /** Multipart: model, designPrompt, eventTitle?, cardWidth?, cardHeight?, textOnly?, referenceImage? (JPG/GIF). */
   generateBackground: (form) => data(api.post('/host/templates/ai-background', form, { timeout: 120000 })),
   listShared: (page) => data(api.get('/host/templates/shared', { params: { page, limit: 12 } })),
-  downloadDraft: (values, file) => data(api.post('/host/templates/download', buildTemplateFormData(values, file), { responseType: 'blob', timeout: 60000 })),
+  downloadDraft: (values, file, format) => downloadDraft('/host/templates/download', values, file, format),
   listTemplates: (params) => data(api.get('/host/templates', { params })),
   createTemplate: (values, file) => data(api.post('/host/templates', buildTemplateFormData(values, file))),
   updateTemplate: (id, values, file) => data(api.put(`/host/templates/${id}`, buildTemplateFormData(values, file))),
@@ -101,11 +109,11 @@ export const hostApi = {
   getSummary: () => data(api.get('/host/dashboard')),
 
   /** Downloads the grouped guest list as a CSV file. */
-  async downloadGuestList() {
-    const response = await api.get('/host/export.csv', { responseType: 'blob' });
+  async downloadGuestList(layout = 'families') {
+    const response = await api.get('/host/export.csv', { params: { layout }, responseType: 'blob' });
     if (!response.data.type.startsWith('text/csv')) throw new Error('Unexpected guest list export format');
     const stamp = new Date().toISOString().slice(0, 10);
-    saveBlob(response.data, `guest-list-${stamp}.csv`);
+    saveBlob(response.data, `guest-list-${layout}-${stamp}.csv`);
   },
 };
 

@@ -27,10 +27,15 @@ export default function SummaryBanner({ summary, error, onExport, exporting }) {
         <p role={error ? 'alert' : undefined} className={`text-xs ${error ? 'text-red-700' : 'text-stone-600'}`}>
           {error ? error : `Updates automatically. Invited is the list you entered; confirmed is what families replied (head, members and kids).${s.familiesWithoutInvitedCount ? ` ${s.familiesWithoutInvitedCount} older ${s.familiesWithoutInvitedCount === 1 ? 'family has' : 'families have'} no invited count yet.` : ''}`}
         </p>
-        <button type="button" className="btn btn-outline btn-sm" onClick={onExport} disabled={exporting}>
-          {exporting && <Spinner />}
-          Export guest list (CSV)
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => onExport('families')} disabled={exporting}>
+            {exporting && <Spinner />}
+            Download by family (CSV)
+          </button>
+          <button type="button" className="btn btn-outline btn-sm" onClick={() => onExport('flat')} disabled={exporting}>
+            Download flat table (CSV)
+          </button>
+        </div>
       </div>
     </section>
   );

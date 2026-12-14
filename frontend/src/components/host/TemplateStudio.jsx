@@ -205,7 +205,7 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
     event.preventDefault();
     const formElement = event.currentTarget;
     const format = event.nativeEvent.submitter?.value;
-    if (!format) return;
+    if (!['jpg', 'pdf', 'gif', 'share'].includes(format)) return;
     setServerError('');
     const next = validate();
     setErrors(next);
@@ -222,9 +222,9 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
       if (!file && !libraryBackground) payload.sourceTemplateId = source?._id || editing?._id;
       const background = file || (libraryBackground || editing || source ? null
         : await makeBlankBackground(form.cardWidth, form.cardHeight, form.themeColors.primary));
-      if (format === 'jpg' || format === 'pdf') {
-        const jpeg = await templateApi.downloadDraft(payload, background);
-        saveBlob(format === 'pdf' ? await cardFrameToPdf(jpeg) : jpeg, 'invitation.' + format);
+      if (format !== 'share') {
+        const image = await templateApi.downloadDraft(payload, background, format === 'gif' ? 'gif' : 'jpeg');
+        saveBlob(format === 'pdf' ? await cardFrameToPdf(image) : image, 'invitation.' + format);
         return;
       }
       payload.shared = true;
@@ -387,7 +387,7 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
         <section aria-label="Card output" className="space-y-2 rounded-lg border border-ivory-300 p-4">
           <h3 className="text-lg">Card output</h3>
           <FormField id="animation" label="Motion for the GIF" error={err('animation')}
-            hint="With motion the GIF is a real animation. Without it the GIF is a single still frame. The JPEG is always a still image.">
+            hint="With motion the GIF is a real animation. Without it the GIF is a single still frame. JPG and PDF stay still.">
             <select id="animation" className="input" value={form.animation} onChange={set('animation')}>
               {ANIMATIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
             </select>
@@ -398,6 +398,7 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
 
           <button type="submit" value="jpg" className="btn btn-outline" disabled={busy}>Download JPG</button>
           <button type="submit" value="pdf" className="btn btn-outline" disabled={busy}>Download PDF</button>
+          <button type="submit" value="gif" className="btn btn-outline" disabled={busy}>Download GIF</button>
           <p className="w-full text-sm text-stone-600">Downloads stay private. Uploading shares the design and event details with all hosts. Anyone with the background URL can view the image.</p>
           <button type="submit" value="share" className="btn btn-primary" disabled={busy}>
             {busy && <Spinner />}

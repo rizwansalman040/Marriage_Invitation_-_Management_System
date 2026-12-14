@@ -72,14 +72,40 @@ function csvRowsForInvite(invite, event) {
   return rows;
 }
 
-/**
- * GET /api/host/export.csv - the grouped guest list as a CSV download.
- * One block per family: a "Head" row, then one row per member (or a single
- * "Quick count" row). Streams from a database cursor, so large lists stay cheap.
- * Input: none. Output: 200 text/csv attachment (UTF-8 with BOM so Excel shows
- * Urdu and accented names correctly).
- */
+// Human-readable download. Keep the ten-column Excel feed stable for existing workbooks.
+function familyReportRows(invite, event) {
+  const label = (value) => value.charAt(0).toUpperCase() + value.slice(1);
+  const rows = [
+    ['Family', invite.familyHeadName, event],
+    ['RSVP', label(invite.rsvpStatus), ''],
+    ['Invited guests', FamilyInvite.countInvited(invite) ?? 'Unspecified', ''],
+    ['Confirmed guests', FamilyInvite.countAttending(invite), ''],
+  ];
+  if (invite.rsvpStatus === 'confirmed') {
+    if (invite.rsvpMode === 'quick') {
+      rows.push(['Quick count', 'Includes family head', invite.totalCount]);
+    } else {
+      rows.push(['Name', 'Relation', 'Kids'], [invite.familyHeadName, 'Head', '–']);
+      for (const member of invite.members || []) {
+        rows.push([member.name, label(member.relation || 'other'), member.kidsCount ?? 0]);
+      }
+    }
+  } else {
+    rows.push([invite.rsvpStatus === 'pending' ? 'No response yet' : 'Will not attend', '', '']);
+    if (invite.invitedMode === 'members' && invite.invitedMembers?.length) {
+      rows.push(['Invited name', 'Relation', '']);
+      for (const member of invite.invitedMembers) {
+        rows.push([member.name, label(member.relation || 'other'), '']);
+      }
+    }
+  }
+  rows.push(['Family link', buildInviteLink(invite.inviteToken), ''], ['', '', '']);
+  return rows;
+}
+
+// GET /api/host/export.csv?layout=families or the original flat CSV.
 const exportCsv = asyncHandler(async (req, res) => {
+  const grouped = req.path.endsWith('/export.csv') && req.query.layout === 'families';
   const templates = await Template.find({ host: req.user.id }).select('eventTitle').lean();
   const eventByTemplate = new Map(templates.map((t) => [String(t._id), t.eventTitle]));
 
@@ -89,7 +115,7 @@ const exportCsv = asyncHandler(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
 
   res.write('\uFEFF');
-  res.write(
+  if (!grouped) res.write(
     csvRow([
       'Family Head',
       'Event',
@@ -110,7 +136,8 @@ const exportCsv = asyncHandler(async (req, res) => {
     // eslint-disable-next-line no-restricted-syntax
     for await (const invite of cursor) {
       const event = eventByTemplate.get(String(invite.template)) || '';
-      csvRowsForInvite(invite, event).forEach((row) => res.write(csvRow(row)));
+      const rows = grouped ? familyReportRows(invite, event) : csvRowsForInvite(invite, event);
+      rows.forEach((row) => res.write(csvRow(row)));
     }
   } catch (err) {
     // A terminated response lets the client report a failed download.

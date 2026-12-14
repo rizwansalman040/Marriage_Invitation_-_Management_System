@@ -276,9 +276,13 @@ const downloadDraft = asyncHandler(async (req, res) => {
   const asset = req.file ? null : await resolveBackground(req);
   if (!req.file && !asset) throw new AppError('Choose a background.', 400);
   const draft = { ...fields, themeColors: colors, basePublicId: asset?.publicId, baseAssetUrl: asset?.url };
-  const { layers } = buildLayers(draft, '', '');
-  const output = await renderCard(draft, layers, { format: 'jpeg', background: req.file?.buffer });
-  res.set('Cache-Control', 'no-store').type('image/jpeg').send(output.buffer);
+  const { layers, colors: palette } = buildLayers(draft, '', '');
+  const format = req.query.format || 'jpeg';
+  if (!['gif', 'jpeg'].includes(format)) throw new AppError('Unsupported card format.', 400);
+  const output = await renderCard(draft, layers, {
+    format, background: req.file?.buffer, motionColors: ['#' + palette.accent, '#ffffff'],
+  });
+  res.set('Cache-Control', 'no-store').type(output.contentType).send(output.buffer);
 });
 
 module.exports = { listShared, downloadDraft, listAiModels, generateBackground, listTemplates, getTemplate, createTemplate, updateTemplate, deleteTemplate, uploadLayer, getGifDownload };

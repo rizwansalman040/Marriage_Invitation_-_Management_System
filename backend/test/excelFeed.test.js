@@ -38,6 +38,7 @@ const dashboard = require('../controllers/dashboardController');
 const app = express();
 const asHost = (req, res, next) => { req.user = { id: host._id }; next(); }; // stands in for the login check
 app.get('/api/host/excel/guest-list.csv', excel.authorizeFeed, dashboard.exportCsv);
+app.get('/api/host/export.csv', asHost, dashboard.exportCsv);
 app.post('/api/host/excel', asHost, excel.connect);
 app.get('/api/host/excel', asHost, excel.status);
 app.delete('/api/host/excel', asHost, excel.disconnect);
@@ -60,6 +61,23 @@ function parseCsv(text) {
   }
   return rows;
 }
+
+test('family download groups responses and separates invited names from confirmed guests', async () => {
+  const response = await fetch(`${base}/export.csv?layout=families`);
+  const rows = parseCsv(await response.text());
+  assert.deepEqual(rows.slice(0, 7), [
+    ['Family', 'Mr King', 'Barat'], ['RSVP', 'Confirmed', ''],
+    ['Invited guests', '3', ''], ['Confirmed guests', '3', ''],
+    ['Name', 'Relation', 'Kids'], ['Mr King', 'Head', '–'], ['Sara', 'Daughter', '1'],
+  ]);
+  assert.equal(rows.filter(([key]) => key === 'Family link').length, families.length);
+  assert.deepEqual(rows[8], ['', '', '']);
+  assert.ok(rows.some(([key, , n]) => key === 'Quick count' && n === '4'));
+  assert.ok(rows.some(([key]) => key === 'No response yet'));
+  assert.ok(rows.some(([key]) => key === 'Will not attend'));
+  assert.ok(rows.some(([name]) => name === "'+cmd|calc"));
+  assert.ok(rows.every((row) => row.length === 3));
+});
 
 test('the connection flow gives Excel a password that loads the family data', async () => {
   assert.deepEqual(await (await fetch(`${base}/excel`)).json(), { connected: false });
