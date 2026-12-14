@@ -91,9 +91,8 @@ export const hostApi = {
   hideMedia: (id) => data(api.put(`/host/media/${id}/hidden`)),
   restoreMedia: (id) => data(api.delete(`/host/media/${id}/hidden`)),
   uploadLayer: (file, kind) => data(api.post('/host/layer-media', buildTemplateFormData({ kind }, file), uploadOptions)),
-  aiModels: () => data(api.get('/host/ai/models')),
-  /** Multipart: model, designPrompt, eventTitle?, cardWidth?, cardHeight?, textOnly?, referenceImage? (JPG/GIF). */
-  generateBackground: (form) => data(api.post('/host/templates/ai-background', form, { timeout: 120000 })),
+  generateCard: (designPrompt) => data(api.post('/host/ai/card', { designPrompt }, { responseType: 'blob', timeout: 120000 })),
+  animateCard: (image, animation) => data(api.post('/host/ai/card.gif', buildTemplateFormData({ animation }, image), { responseType: 'blob', timeout: 120000 })),
   listShared: (page) => data(api.get('/host/templates/shared', { params: { page, limit: 12 } })),
   downloadDraft: (values, file, format) => downloadDraft('/host/templates/download', values, file, format),
   listTemplates: (params) => data(api.get('/host/templates', { params })),

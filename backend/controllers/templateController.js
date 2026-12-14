@@ -287,4 +287,24 @@ const downloadDraft = asyncHandler(async (req, res) => {
   res.set('Cache-Control', 'no-store').type(output.contentType).send(output.buffer);
 });
 
-module.exports = { listShared, downloadDraft, listAiModels, generateBackground, listTemplates, getTemplate, createTemplate, updateTemplate, deleteTemplate, uploadLayer, getGifDownload };
+const generateCard = asyncHandler(async (req, res) => {
+  const prompt = req.body?.designPrompt;
+  if (typeof prompt !== 'string' || prompt.trim().length < 5 || prompt.length > 1000) {
+    throw new AppError('Enter 5 to 1000 characters for your invitation.', 400);
+  }
+  const { buffer } = await ai.generateCard(prompt);
+  res.set('Cache-Control', 'no-store').type('image/jpeg').send(buffer);
+});
+
+const animateCard = asyncHandler(async (req, res) => {
+  const { animation } = req.body;
+  if (!Template.ANIMATIONS.includes(animation) || !req.file || detectImageType(req.file.buffer) !== 'jpg') {
+    throw new AppError('Choose a motion and generate a card first.', 400);
+  }
+  const { width, height } = await require('sharp')(req.file.buffer, { limitInputPixels: 1400000 }).metadata();
+  const card = { cardWidth: width, cardHeight: height, animation };
+  const output = await renderCard(card, [], { format: 'gif', background: req.file.buffer, brightness: 1 });
+  res.set('Cache-Control', 'no-store').type('image/gif').send(output.buffer);
+});
+
+module.exports = { generateCard, animateCard, listShared, downloadDraft, listAiModels, generateBackground, listTemplates, getTemplate, createTemplate, updateTemplate, deleteTemplate, uploadLayer, getGifDownload };

@@ -35,6 +35,8 @@ router.get('/templates/shared', validate(paginationRules), templates.listShared)
 router.post('/templates/download', uploadBaseImage, validate(templateRules(false)), templates.downloadDraft);
 router.post('/templates', uploadBaseImage, validate(templateRules(false)), templates.createTemplate);
 router.get('/ai/models', templates.listAiModels);
+router.post('/ai/card', aiHostLimiter, templates.generateCard);
+router.post('/ai/card.gif', uploadBaseImage, templates.animateCard);
 router.post('/templates/ai-background', aiHostLimiter, uploadReferenceImage, validate(aiBackgroundRules), templates.generateBackground);
 router.post('/layer-media', uploadBaseImage, templates.uploadLayer);
 router.get('/media', validate(paginationRules), media.list);

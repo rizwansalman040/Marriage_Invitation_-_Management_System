@@ -7,6 +7,7 @@ import useDocumentTitle from '../hooks/useDocumentTitle';
 import SummaryBanner from '../components/host/SummaryBanner';
 import GuestList from '../components/host/GuestList';
 import CreateFamily from '../components/host/CreateFamily';
+import AiDesignPanel from '../components/host/AiDesignPanel';
 import TemplateStudio from '../components/host/TemplateStudio';
 import SharedMedia from '../components/host/SharedMedia';
 import ExcelConnection from '../components/host/ExcelConnection';
@@ -114,8 +115,9 @@ export default function HostDashboard() {
         {tab === 'create' && (
           <CreateFamily onCreated={() => handleChanged({ summaryOnly: true })} />
         )}
-        {(tab === 'templates' || tab === 'ai') && (
-          <TemplateStudio key={tab} ai={tab === 'ai'} templates={templates} onChanged={handleChanged} />
+        {tab === 'ai' && <AiDesignPanel />}
+        {tab === 'templates' && (
+          <TemplateStudio templates={templates} onChanged={handleChanged} />
         )}
         {tab === 'media' && <SharedMedia api={hostApi} />}
         {tab === 'excel' && <ExcelConnection />}

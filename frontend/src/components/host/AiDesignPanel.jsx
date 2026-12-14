@@ -1,158 +1,96 @@
-import { useEffect, useMemo, useState } from 'react';
-import { getErrorMessage } from '../../api/axios';
+﻿import { useEffect, useState } from 'react';
+import { hostApi, saveBlob } from '../../api/endpoints';
+import { cardFrameToPdf } from '../../lib/cardPdf';
 import Spinner from '../ui/Spinner';
 
-const MAX_REFERENCE_BYTES = 5 * 1024 * 1024;
-const REFERENCE_TYPES = ['image/jpeg', 'image/gif'];
-
-function dataUrlToFile(dataUrl) {
-  const bytes = Uint8Array.from(atob(dataUrl.split(',')[1]), (char) => char.charCodeAt(0));
-  return new File([bytes], 'ai-background.jpg', { type: 'image/jpeg' });
-}
-
-/**
- * Describe the design in words, optionally add a JPG/GIF reference, pick one of the two models, then
- * generate. The preview becomes the current background without publishing it.
- */
-export default function AiDesignPanel({ api, eventTitle, cardWidth, cardHeight, disabled, busy, setBusy, checkDetails, onUse }) {
-  const [models, setModels] = useState(null);
-  const [modelsError, setModelsError] = useState('');
-  const [modelId, setModelId] = useState('');
+export default function AiDesignPanel() {
   const [prompt, setPrompt] = useState('');
-  const [reference, setReference] = useState(null);
-  const [referenceUrl, setReferenceUrl] = useState('');
-  const [referenceError, setReferenceError] = useState('');
-  const [textOnly, setTextOnly] = useState(false);
+  const [motion, setMotion] = useState('none');
+  const [card, setCard] = useState(null);
+  const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
-  const [generated, setGenerated] = useState(false);
-  const [fileInputKey, setFileInputKey] = useState(0);
 
-  useEffect(() => {
-    let active = true;
-    api.aiModels().then((res) => {
-      if (!active) return;
-      setModels(res.models.map((item, index) => ({ ...item, label: 'Model ' + (index + 1) })));
-      setModelId((current) => current || res.models.find((model) => model.available)?.id || '');
-    }).catch((err) => active && setModelsError(getErrorMessage(err)));
-    return () => { active = false; };
-  }, [api]);
+  useEffect(() => () => {
+    if (card) URL.revokeObjectURL(card.url);
+  }, [card]);
 
-  useEffect(() => {
-    if (!reference) { setReferenceUrl(''); return undefined; }
-    const url = URL.createObjectURL(reference);
-    setReferenceUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [reference]);
-
-  const model = useMemo(() => (models || []).find((item) => item.id === modelId), [models, modelId]);
-  const conflict = Boolean(reference && model && !model.supportsReference);
-  const blocked = conflict && !textOnly;
-
-  const pickReference = (event) => {
-    const chosen = event.target.files?.[0];
-    if (!chosen) return;
-    setTextOnly(false);
-    if (!REFERENCE_TYPES.includes(chosen.type)) { setReferenceError('Choose a JPG or GIF image.'); setFileInputKey((k) => k + 1); return; }
-    if (chosen.size > MAX_REFERENCE_BYTES) { setReferenceError('That image is larger than 5 MB.'); setFileInputKey((k) => k + 1); return; }
-    setReferenceError('');
-    setReference(chosen);
-  };
-  const removeReference = () => { setReference(null); setReferenceError(''); setTextOnly(false); setFileInputKey((k) => k + 1); };
-
-  const generate = async (event) => {
-    if (!checkDetails(event.currentTarget.form)) return;
-    if (prompt.trim().length < 5) { setError('Describe the colours, style or layout you want (at least a few words).'); return; }
-    setBusy(true);
+  async function generate(event) {
+    event.preventDefault();
+    if (busy || prompt.trim().length < 5) return;
+    setBusy('generate');
     setError('');
     try {
-      const form = new FormData();
-      form.append('model', modelId);
-      form.append('designPrompt', prompt.trim());
-      if (eventTitle) form.append('eventTitle', eventTitle);
-      if (cardWidth) form.append('cardWidth', cardWidth);
-      if (cardHeight) form.append('cardHeight', cardHeight);
-      if (reference && !conflict) form.append('referenceImage', reference);
-      else if (reference && conflict && textOnly) form.append('textOnly', 'true');
-      const design = await api.generateBackground(form);
-      setGenerated(true);
-      onUse(dataUrlToFile(design.image));
+      const image = await hostApi.generateCard(prompt.trim());
+      if (image.type !== 'image/jpeg' || !image.size) throw new Error();
+      setCard({ image, url: URL.createObjectURL(image), prompt: prompt.trim() });
     } catch (err) {
-      setError(getErrorMessage(err)
-        .replace(/CF_AI_API_TOKEN|GEMINI_API_KEY/g, 'the API key')
-        .replace(/Cloudflare(?: Workers AI)?|Google AI Studio|Gemini|Model 4/gi, model.label));
+      setError(err.response?.status === 429
+        ? 'The generation limit has been reached. Try again later.'
+        : 'Could not generate your invitation. Please try again.');
     } finally {
-      setBusy(false);
+      setBusy('');
     }
-  };
+  }
+
+  async function download(format) {
+    setBusy(format);
+    setError('');
+    try {
+      let file = card.image;
+      if (format === 'pdf') file = await cardFrameToPdf(file);
+      if (format === 'gif') {
+        file = await hostApi.animateCard(file, motion);
+        if (file.type !== 'image/gif' || !file.size) throw new Error();
+      }
+      saveBlob(file, 'invitation.' + format);
+    } catch {
+      setError('Could not download the card. Please try again.');
+    } finally {
+      setBusy('');
+    }
+  }
 
   return (
-    <section aria-label="Design with AI" className="space-y-4 rounded-lg border border-ivory-300 p-4">
-      <label className="block text-sm font-medium">
-        Background scenery
-        <textarea className="input mt-1 min-h-24" value={prompt} maxLength={1000} disabled={busy} onChange={(event) => setPrompt(event.target.value)}
-          placeholder="A moonlit garden with white roses, gold lanterns and a floral arch framing the couple" />
-      </label>
-      <p className="text-xs text-stone-600">Describe the setting, colours and lighting. AI creates the scenery. Your wedding details are added exactly as typed.</p>
-      <details>
-        <summary className="cursor-pointer text-sm">Add a reference image (optional)</summary>
-      <div className="space-y-2">
-        <p className="text-sm">Reference image (optional, JPG or GIF)</p>
-        <input key={fileInputKey} type="file" accept="image/jpeg,image/gif" onChange={pickReference} disabled={busy}
-          className="input file:mr-3 file:rounded file:border-0 file:bg-maroon-700 file:px-3 file:py-1.5 file:text-sm file:text-white" aria-label="Reference image" />
-        {referenceError && <p role="alert" className="field-error">{referenceError}</p>}
-        {referenceUrl && (
-          <div className="flex items-center gap-3">
-            <img src={referenceUrl} alt="Reference preview" className="h-24 w-24 rounded border object-cover" />
-            <div className="space-x-2">
-              <button type="button" className="btn btn-outline btn-sm" onClick={removeReference} disabled={busy}>Remove</button>
-              <span className="text-xs text-stone-500">To replace it, choose another file above.</span>
-            </div>
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)]">
+      <form className="card space-y-5 p-5" onSubmit={generate}>
+        <h2 className="text-2xl">AI Template Studio</h2>
+        <div>
+          <label htmlFor="card-prompt" className="label">Invitation wording and scenery</label>
+          <textarea id="card-prompt" className="input min-h-56" required maxLength={1000}
+            value={prompt} disabled={Boolean(busy)} onChange={(event) => setPrompt(event.target.value)}
+            placeholder={'Paste the full invitation here. For example:\n\nAyesha & Ali invite Mr. Sheru and family to their wedding.\n15 January 2027 at 7 PM\nRose Garden, Karachi\n\nDesign: Ivory roses, gold lettering and lanterns at sunset.'} />
+          <div className="flex justify-between gap-3 text-xs text-stone-600">
+            <span>The full text goes to the AI provider. Check spelling and dates before sharing.</span>
+            <span>{prompt.length}/1000</span>
           </div>
-        )}
-      </div>
-
-      </details>
-
-      <fieldset className="space-y-2" disabled={busy}>
-        <legend className="text-sm">Choose a model</legend>
-        {modelsError && <p role="alert" className="field-error">{modelsError}</p>}
-        {!models && !modelsError && <p className="text-sm text-stone-600">Loading models…</p>}
-        <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Model">
-          {(models || []).map((item) => (
-            <label key={item.id} className={`flex items-start gap-2 rounded-lg border p-3 text-sm ${item.available ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'} ${modelId === item.id ? 'border-maroon-700 bg-maroon-50' : 'border-ivory-300 bg-white'}`}>
-              <input type="radio" name="ai-model" className="mt-1 accent-maroon-700" checked={modelId === item.id} disabled={!item.available} onChange={() => { setModelId(item.id); setTextOnly(false); }} />
-              <span>
-                <span className="block font-medium">{item.label}</span>
-                <span className="block text-xs text-stone-600">
-                  {item.available ? (item.supportsReference ? 'Available · takes a reference image' : 'Available · text description only') : (item.note || 'Not available')}
-                </span>
-              </span>
-            </label>
-          ))}
         </div>
-      </fieldset>
-
-      {conflict && (
-        <div role="alert" className="space-y-2 rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-          <p>{model.label} cannot use a reference image. Choose a model marked “takes a reference image”, remove the image, or continue with the text description only.</p>
-          <label className="flex items-center gap-2">
-            <input type="checkbox" className="accent-maroon-700" checked={textOnly} onChange={(event) => setTextOnly(event.target.checked)} />
-            Continue with text only (the reference image will not be sent)
-          </label>
+        <div className="rounded-lg border border-ivory-300 p-4">
+          <label htmlFor="card-motion" className="label">Motion for the GIF</label>
+          <select id="card-motion" className="input" value={motion} disabled={Boolean(busy)} onChange={(event) => setMotion(event.target.value)}>
+            <option value="none">No motion (still card)</option>
+            <option value="sparkle">Twinkling sparkles</option>
+            <option value="petals">Falling petals</option>
+          </select>
+          <p className="hint">Motion appears in the downloaded GIF. JPG and PDF stay still.</p>
         </div>
-      )}
-
-      {error && <p role="alert" className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{error} {models?.some((item) => item.available && item.id !== modelId) && 'You can try another model above.'}</p>}
-
-      <div className="flex flex-wrap gap-2">
-        <button type="button" className="btn btn-primary" onClick={generate} disabled={busy || disabled || !modelId || blocked}>
-          {busy && <Spinner />}
-          {busy ? 'Creating invitation...' : generated ? 'Regenerate invitation' : 'Generate invitation'}
+        <button type="submit" className="btn btn-primary" disabled={Boolean(busy) || prompt.trim().length < 5}>
+          {busy === 'generate' ? <><Spinner /> Creating invitation...</> : card ? 'Regenerate invitation' : 'Generate invitation'}
         </button>
-      </div>
-      <p role="status" className="text-sm text-stone-600">
-        {busy ? 'Creating your card with ' + model.label + '...' : generated && 'Your invitation is ready. Preview it before downloading.'}
-      </p>
-    </section>
+        {error && <p role="alert" className="field-error">{error}</p>}
+      </form>
+      {card && (
+        <section className="card space-y-3 p-4" aria-label="Generated invitation">
+          <img src={card.url} alt="Generated wedding invitation" className="max-h-[65vh] w-full rounded-lg object-contain" />
+          {card.prompt !== prompt.trim() && <p className="hint">This is the previous invitation. Regenerate to apply your edits.</p>}
+          <div className="flex flex-wrap gap-2">
+            {['jpg', 'pdf', 'gif'].map((format) => (
+              <button type="button" key={format} className="btn btn-outline btn-sm" disabled={Boolean(busy)} onClick={() => download(format)}>
+                {busy === format && <Spinner />} Download {format.toUpperCase()}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
   );
 }

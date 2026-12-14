@@ -95,7 +95,7 @@ async function defaultLoad(key, url) {
  * @param {{format?: 'gif'|'jpeg', load?: Function, motionColors?: string[]}} [options]
  * @returns {Promise<{buffer: Buffer, contentType: string, extension: string, frames: number}>}
  */
-async function renderCard(template, layers, { format = 'gif', background, load = defaultLoad, motionColors = ['#ffe9a8', '#ffffff'] } = {}) {
+async function renderCard(template, layers, { format = 'gif', background, brightness = 0.8, load = defaultLoad, motionColors = ['#ffe9a8', '#ffffff'] } = {}) {
   const sharp = require('sharp');
   const motion = format === 'gif' && ['sparkle', 'petals'].includes(template.animation) ? template.animation : null;
   const fullWidth = template.cardWidth || 1000;
@@ -176,7 +176,7 @@ async function renderCard(template, layers, { format = 'gif', background, load =
   const renderedFrames = [];
   for (let index = 0; index < frames; index += 1) {
     const time = index * delay;
-    const base = await image(backdrop.input, { page: frameAt(backdrop, time) }).resize(width, height, { fit: 'cover' }).modulate({ brightness: 0.8 }).png().toBuffer();
+    const base = await image(backdrop.input, { page: frameAt(backdrop, time) }).resize(width, height, { fit: 'cover' }).modulate({ brightness }).png().toBuffer();
     const overlays = [];
     if (motion) {
       overlays.push({ input: await sharp(Buffer.from(motionSvg(motion, { width, height, index, frames, seed, colors: motionColors }))).png().toBuffer(), left: 0, top: 0 });

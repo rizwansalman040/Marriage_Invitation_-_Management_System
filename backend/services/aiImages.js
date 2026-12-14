@@ -87,8 +87,14 @@ async function prepareReference(buffer) {
   }
 }
 
-/** The text sent to the model. Names, dates and venues are NOT included: the app draws them as real text. */
-function buildPrompt({ designPrompt, eventTitle, hasReference }) {
+/** Complete cards include the pasted wording. Background-only requests reserve space for app text. */
+function buildPrompt({ designPrompt, eventTitle, hasReference, completeCard }) {
+  if (completeCard) return [
+    'Create a finished, print-ready wedding invitation, edge to edge, with clear readable typography.',
+    'Render the invitation wording exactly as supplied, including names, dates, times and venue. Preserve the language and spelling.',
+    'Use scenery and style instructions as visual directions only. Print each supplied line once. Never add placeholders, sample names or missing details. Keep all lettering inside generous margins.',
+    designPrompt.trim(),
+  ].join('\n');
   const clean = (text, max) => String(text || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
   const event = clean(eventTitle, 60).replace(/^wedding$/i, '');
   return [
@@ -127,13 +133,13 @@ async function generateDesign(input, deps = {}) {
   reserveDailySlot();
   try {
     const raw = await providers[slot.provider].generate({
-      model: slot.model, prompt: buildPrompt({ designPrompt: input.designPrompt, eventTitle: input.eventTitle, hasReference: Boolean(reference) }),
+      model: slot.model, prompt: buildPrompt({ designPrompt: input.designPrompt, eventTitle: input.eventTitle, hasReference: Boolean(reference), completeCard: input.completeCard }),
       reference, width, height, key: env.AI_KEYS[slot.provider], accountId: accountFor(slot), timeoutMs: env.AI_TIMEOUT_MS, fetchImpl: deps.fetchImpl,
     });
     const sharp = require('sharp');
     let buffer;
     try {
-      buffer = await sharp(raw, { limitInputPixels: 40_000_000 }).resize(width, height, { fit: 'cover', position: 'centre' }).jpeg({ quality: 88 }).toBuffer();
+      buffer = await sharp(raw, { limitInputPixels: 40_000_000 }).resize(width, height, { fit: input.completeCard ? 'inside' : 'cover', position: 'centre' }).jpeg({ quality: 88 }).toBuffer();
     } catch {
       throw new AppError(`${PROVIDER_NAMES[slot.provider]} returned a file that is not a usable image. Please try again.`, 502, { code: 'AI_BAD_IMAGE' });
     }
@@ -144,4 +150,10 @@ async function generateDesign(input, deps = {}) {
   }
 }
 
-module.exports = { listModels, generateDesign, buildPrompt, prepareReference, referenceSupport, resetUsage, providers };
+function generateCard(designPrompt, deps) {
+  const slot = env.AI_MODELS.find((item) => item.enabled && isConfigured(item));
+  if (!slot) throw new AppError('AI invitations are not configured yet.', 503, { code: 'AI_NOT_CONFIGURED' });
+  return generateDesign({ modelId: slot.id, designPrompt, completeCard: true }, deps);
+}
+
+module.exports = { listModels, generateDesign, generateCard, buildPrompt, prepareReference, referenceSupport, resetUsage, providers };

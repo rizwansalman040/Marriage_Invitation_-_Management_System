@@ -7,7 +7,6 @@ import { useToast } from '../../context/ToastContext';
 import { reportFormErrors } from '../../lib/formErrors';
 import { DEFAULT_COLORS, EVENT_SUGGESTIONS, FONT_STYLES, formatDate, toDateInput } from '../../lib/format';
 import CardPreview from './CardPreview';
-import AiDesignPanel from './AiDesignPanel';
 import SharedMedia from './SharedMedia';
 import TemplateGifDownload from './TemplateGifDownload';
 import FormField from '../ui/FormField';
@@ -90,13 +89,10 @@ const fromTemplate = (t) => ({
 });
 
 /** Create, edit and delete card templates, with a live preview. */
-export default function TemplateStudio({ templates, onChanged, templateApi = hostApi, ai = false }) {
+export default function TemplateStudio({ templates, onChanged, templateApi = hostApi }) {
   const toast = useToast();
   const [editing, setEditing] = useState(null); // template object being edited, or null for "new"
-  const newForm = () => ({ ...emptyForm(), eventTitle: ai ? 'Wedding' : '' });
-  const [form, setForm] = useState(newForm);
-  const [guestName, setGuestName] = useState('');
-  const [generating, setGenerating] = useState(false);
+  const [form, setForm] = useState(emptyForm);
   const [file, setFile] = useState(null);
   const [fileUrl, setFileUrl] = useState('');
   const [errors, setErrors] = useState({});
@@ -109,20 +105,18 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
   const [libraryBackground, setLibraryBackground] = useState(null);
   const [mediaRefresh, setMediaRefresh] = useState(0);
   const [savedTemplate, setSavedTemplate] = useState(null);
-  const [aiVersion, setAiVersion] = useState(0);
-
 
   const [source, setSource] = useState(null);
   const [page, setPage] = useState(1);
   const [gallery, setGallery] = useState({ templates: [] });
   useEffect(() => {
     let active = true;
-    if (ai) return undefined;
+
     templateApi.listShared(page).then((data) => {
       if (active) setGallery(data);
     }).catch((error) => { if (active) toast.error(getErrorMessage(error)); });
     return () => { active = false; };
-  }, [ai, templateApi, page, toast, mediaRefresh]);
+  }, [templateApi, page, toast, mediaRefresh]);
 
   // Local preview of the chosen file; released when it changes.
   useEffect(() => {
@@ -145,8 +139,8 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
     setEditing(null);
     setSource(null);
     setCustomSize(false);
-    setForm(newForm());
-    setGuestName('');
+    setForm(emptyForm());
+
     setFile(null);
     setLibraryBackground(null);
     setErrors({});
@@ -157,10 +151,10 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
     setEditorVersion((value) => value + 1);
     setSource(copy ? template : null);
     setEditing(copy ? null : template);
-    setAiVersion((value) => value + 1);
+
     setCustomSize(false);
     setForm(fromTemplate(template));
-    setGuestName('');
+
     setFile(null);
     setLibraryBackground(null);
     setErrors({});
@@ -219,7 +213,7 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
     const formElement = event.currentTarget;
     const format = event.nativeEvent.submitter?.value;
     if (!['jpg', 'pdf', 'gif', 'share'].includes(format)) return;
-    if (busy || generating || (ai && !file) || !checkDetails(formElement)) return;
+    if (busy || !checkDetails(formElement)) return;
 
     setBusy(true);
     setSavedTemplate(null);
@@ -233,7 +227,7 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
       const background = file || (libraryBackground || editing || source ? null
         : await makeBlankBackground(form.cardWidth, form.cardHeight, form.themeColors.primary));
       if (format !== 'share') {
-        if (ai && guestName.trim()) payload.guestName = guestName.trim();
+
         const image = await templateApi.downloadDraft(payload, background, format === 'gif' ? 'gif' : 'jpeg');
         saveBlob(format === 'pdf' ? await cardFrameToPdf(image) : image, 'invitation.' + format);
         return;
@@ -248,7 +242,7 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
         toast.success('Template created.');
       }
       startNew();
-      setAiVersion((value) => value + 1); // a fresh AI panel for the next template
+
       setSavedTemplate(result.template);
       setMediaRefresh((value) => value + 1);
       onChanged();
@@ -285,12 +279,11 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)]">
       <form onSubmit={handleSubmit} noValidate className="card space-y-4 p-5">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-2xl">{editing ? 'Edit template' : ai ? 'AI Template Studio' : 'Template Studio'}</h2>
+          <h2 className="text-2xl">{editing ? 'Edit template' : 'Template Studio'}</h2>
           {editing && (
             <button type="button" className="btn btn-ghost btn-sm" onClick={startNew}>Cancel editing</button>
           )}
         </div>
-
 
         {serverError && (
           <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{serverError}</div>
@@ -309,7 +302,7 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
               {EVENT_SUGGESTIONS.map((s) => <option key={s} value={s} />)}
             </datalist>
           </FormField>
-          <FormField id="eventDate" label={ai ? "Wedding date" : "Event date"} required error={err('eventDate')}>
+          <FormField id="eventDate" label="Event date" required error={err('eventDate')}>
             <input id="eventDate" type="date" className="input" value={form.eventDate} onChange={set('eventDate')} />
           </FormField>
           <FormField id="eventTime" label="Event time (optional)" error={err('eventTime')}>
@@ -318,22 +311,11 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
           <FormField id="venue" label="Venue" required error={err('venue')} className="sm:col-span-2">
             <input id="venue" className="input" value={form.venue} onChange={set('venue')} maxLength={160} />
           </FormField>
-          {ai && (
-            <FormField id="guestName" label="Guest or family name" hint="Optional. Change this name for each download without generating again." className="sm:col-span-2">
-              <input id="guestName" className="input" placeholder="Mr. Sheru and family" maxLength={100} value={guestName} onChange={(event) => setGuestName(event.target.value)} />
-            </FormField>
-          )}
           <FormField id="message" label="Message on the card (optional)" error={err('message')} hint="For example: Dinner and dancing to follow." className="sm:col-span-2">
             <input id="message" className="input" value={form.message} onChange={set('message')} maxLength={160} />
           </FormField>
         </div>
 
-        {ai && (
-          <AiDesignPanel key={aiVersion} api={templateApi} eventTitle={form.eventTitle} cardWidth={form.cardWidth} cardHeight={form.cardHeight}
-            disabled={busy} busy={generating} setBusy={setGenerating} checkDetails={checkDetails} onUse={setFile} />
-        )}
-
-        {!ai && <>
         <details className="rounded-lg border border-ivory-300 p-3">
           <summary className="cursor-pointer text-sm font-medium">More card options (size, fonts, colours, map link, RSVP deadline)</summary>
           <div className="mt-3 space-y-4">
@@ -402,9 +384,7 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
             }} />
         </section>
 
-        </>}
-
-        {(!ai || file) && <fieldset disabled={generating || busy} className="space-y-4">
+        <fieldset disabled={busy} className="space-y-4">
         <section aria-label="Card output" className="space-y-2 rounded-lg border border-ivory-300 p-4">
           <h3 className="text-lg">Card output</h3>
           <FormField id="animation" label="Motion for the GIF" error={err('animation')}
@@ -420,13 +400,13 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
           <button type="submit" value="jpg" className="btn btn-outline" disabled={busy}>Download JPG</button>
           <button type="submit" value="pdf" className="btn btn-outline" disabled={busy}>Download PDF</button>
           <button type="submit" value="gif" className="btn btn-outline" disabled={busy}>Download GIF</button>
-          <p className="w-full text-sm text-stone-600">Downloads stay private. {ai && 'The guest name is excluded from shared templates. '}Uploading shares the design and event details with all hosts. Anyone with the background URL can view the image.</p>
+          <p className="w-full text-sm text-stone-600">Downloads stay private. Uploading shares the design and event details with all hosts. Anyone with the background URL can view the image.</p>
           <button type="submit" value="share" className="btn btn-primary" disabled={busy}>
             {busy && <Spinner />}
             {editing?.shared ? 'Update shared template' : 'Upload as shared template'}
           </button>
         </div>
-        </fieldset>}
+        </fieldset>
         {savedTemplate && (
           <div className="flex flex-wrap items-center gap-2 rounded border border-ivory-300 p-3">
             <p role="status" className="text-sm">{savedTemplate.eventTitle} template saved.</p>
@@ -439,9 +419,9 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
       <div className="space-y-4">
         <div className="card p-4 lg:sticky lg:top-4">
           <h3 className="mb-3 text-lg">Live preview</h3>
-          {ai && <p className="mb-3 text-sm text-stone-600">{file ? "Edit any name or detail to update this card. Find shared designs in Template Studio." : "Generate your invitation to add the scenery."}</p>}
+
           {libraryBackground && <p className="my-2 text-sm">Background selected from the shared library</p>}
-          <CardPreview values={form} familyName={guestName.trim()} imageUrl={previewImage} label="Live preview of the invitation card" />
+          <CardPreview values={form} imageUrl={previewImage} label="Live preview of the invitation card" />
           {form.animation !== 'none' && <p className="mt-2 text-xs text-stone-600">Motion ({ANIMATIONS.find((item) => item.value === form.animation)?.label.toLowerCase()}) is added when the GIF is created, so it is not shown in this still preview.</p>}
           {Array.isArray(form.layers) && (
             <div className="mt-3 space-y-2 text-sm">
@@ -454,7 +434,6 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
         </div>
       </div>
 
-      {!ai && <>
       <section className="lg:col-span-2" aria-label="Your templates">
         <h2 className="mb-3 text-2xl">Your templates</h2>
         {templates.length === 0 ? (
@@ -480,7 +459,6 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
         )}
       </section>
 
-
       <section className="lg:col-span-2 space-y-3">
         <h2 className="text-2xl">Templates from other hosts</h2>
         {!gallery.templates.length && <p className="text-sm">No shared designs on this page.</p>}
@@ -496,7 +474,6 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
         {gallery.more && <button className="btn btn-outline" onClick={() => setPage(page + 1)}>Next</button>}
       </section>
 
-      </>}
       <ConfirmDialog
         open={Boolean(toDelete)}
         danger
