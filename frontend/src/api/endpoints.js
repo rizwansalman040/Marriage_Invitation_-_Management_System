@@ -1,7 +1,9 @@
 import { api } from './axios';
 
 async function downloadDraft(path, values, file, format = 'jpeg') {
-  const response = await api.post(path, buildTemplateFormData(values, file), {
+  const draft = buildTemplateFormData(values, file);
+  if (values.guestName) draft.append('guestName', values.guestName);
+  const response = await api.post(path, draft, {
     params: { format }, responseType: 'blob', timeout: 120000,
   });
   if (response.data.type !== 'image/' + format) throw new Error('Unexpected card download format');

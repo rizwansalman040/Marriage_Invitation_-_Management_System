@@ -276,7 +276,9 @@ const downloadDraft = asyncHandler(async (req, res) => {
   const asset = req.file ? null : await resolveBackground(req);
   if (!req.file && !asset) throw new AppError('Choose a background.', 400);
   const draft = { ...fields, themeColors: colors, basePublicId: asset?.publicId, baseAssetUrl: asset?.url };
-  const { layers, colors: palette } = buildLayers(draft, '', '');
+  const guest = req.body.guestName ?? '';
+  if (typeof guest !== 'string' || guest.length > 100) throw new AppError('Enter a guest name up to 100 characters.', 400);
+  const { layers, colors: palette } = buildLayers(draft, guest.trim(), '', { dedication: true });
   const format = req.query.format || 'jpeg';
   if (!['gif', 'jpeg'].includes(format)) throw new AppError('Unsupported card format.', 400);
   const output = await renderCard(draft, layers, {

@@ -33,7 +33,8 @@ export default function CardPreview({ values, imageUrl, familyName = '', label }
       <div className="absolute inset-0 bg-black/20" />
       {line({ top: '7cqw', fontSize: '5.8cqw', fontWeight: 700, color: colors.accent }, values.eventTitle || 'Event title')}
       {line({ top: '15.5cqw', fontSize: '7.4cqw', color: colors.text }, couple)}
-      {line({ top: '50%', transform: 'translateY(-50%)', fontSize: '5cqw', color: colors.accent }, familyName)}
+      {familyName && line({ top: '40%', transform: 'translateY(-50%)', fontSize: '3.2cqw', fontStyle: 'italic', color: colors.text }, 'A special invitation for')}
+      {line({ top: '51%', transform: 'translateY(-50%)', fontSize: '5cqw', color: colors.accent }, familyName)}
       {values.message && line({ top: '66%', fontSize: '3.2cqw', fontStyle: 'italic', color: colors.text }, values.message)}
       {line({ bottom: '18cqw', fontSize: '4.2cqw', color: colors.text }, [formatDate(values.eventDate), values.eventTime].filter(Boolean).join(' at ') || 'Event date')}
       {line({ bottom: '11.5cqw', fontSize: '3.4cqw', color: colors.text }, values.venue || 'Venue')}

@@ -102,7 +102,7 @@ function computeFingerprint(template, familyHeadName, format = 'gif') {
 }
 
 /** Builds the text layers for a card. Names, date and venue are real text, so they are never misspelled by an AI. */
-function buildLayers(template, name, link) {
+function buildLayers(template, name, link, { dedication = false } = {}) {
   const colors = normalizeColors(template.themeColors);
   const fields = {
     title: template.eventTitle,
@@ -122,6 +122,7 @@ function buildLayers(template, name, link) {
   })) : [
     text(fields.title, 9, 5.8, { bold: true, color: `#${colors.accent}` }),
     text(fields.couple, 20, 7.4),
+    ...(dedication && name ? [text('A special invitation for', 40, 3.2, { italic: true })] : []),
     text(fields.guest, 51, 5, { color: `#${colors.accent}` }),
     ...(template.message ? [text(template.message, 66, 3.2, { italic: true })] : []),
     text(fields.date, 78, 4.2),

@@ -90,12 +90,12 @@ async function prepareReference(buffer) {
 /** The text sent to the model. Names, dates and venues are NOT included: the app draws them as real text. */
 function buildPrompt({ designPrompt, eventTitle, hasReference }) {
   const clean = (text, max) => String(text || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
-  const event = clean(eventTitle, 60);
+  const event = clean(eventTitle, 60).replace(/^wedding$/i, '');
   return [
     `Create the background artwork for a ${event ? `${event} ` : ''}wedding invitation card, in portrait orientation.`,
     `The host's design instructions: ${clean(designPrompt, 1000)}.`,
     hasReference ? 'Use the attached reference image as inspiration for colours, mood and decorative motifs, but do not copy any text from it.' : '',
-    'Keep a large calm area in the centre where text will be added later, with decoration mostly along the edges.',
+    'Frame the scene along the edges. Keep the central area calm and dark from top to bottom for light wedding names, a personal dedication and venue details added later.',
     'Do not draw any text, letters, numbers, calligraphy, logos, watermarks or people.',
   ].filter(Boolean).join(' ').slice(0, 1900);
 }

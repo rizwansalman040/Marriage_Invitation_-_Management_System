@@ -1,7 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import { getErrorMessage } from '../../api/axios';
-import { saveBlob } from '../../api/endpoints';
-import { cardFrameToPdf } from '../../lib/cardPdf';
 import Spinner from '../ui/Spinner';
 
 const MAX_REFERENCE_BYTES = 5 * 1024 * 1024;
@@ -16,7 +14,7 @@ function dataUrlToFile(dataUrl) {
  * Describe the design in words, optionally add a JPG/GIF reference, pick one of the two models, then
  * generate. The preview becomes the current background without publishing it.
  */
-export default function AiDesignPanel({ api, eventTitle, cardWidth, cardHeight, disabled, onUse }) {
+export default function AiDesignPanel({ api, eventTitle, cardWidth, cardHeight, disabled, busy, setBusy, checkDetails, onUse }) {
   const [models, setModels] = useState(null);
   const [modelsError, setModelsError] = useState('');
   const [modelId, setModelId] = useState('');
@@ -25,9 +23,8 @@ export default function AiDesignPanel({ api, eventTitle, cardWidth, cardHeight, 
   const [referenceUrl, setReferenceUrl] = useState('');
   const [referenceError, setReferenceError] = useState('');
   const [textOnly, setTextOnly] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [result, setResult] = useState(null);
+  const [generated, setGenerated] = useState(false);
   const [fileInputKey, setFileInputKey] = useState(0);
 
   useEffect(() => {
@@ -62,7 +59,8 @@ export default function AiDesignPanel({ api, eventTitle, cardWidth, cardHeight, 
   };
   const removeReference = () => { setReference(null); setReferenceError(''); setTextOnly(false); setFileInputKey((k) => k + 1); };
 
-  const generate = async () => {
+  const generate = async (event) => {
+    if (!checkDetails(event.currentTarget.form)) return;
     if (prompt.trim().length < 5) { setError('Describe the colours, style or layout you want (at least a few words).'); return; }
     setBusy(true);
     setError('');
@@ -76,7 +74,7 @@ export default function AiDesignPanel({ api, eventTitle, cardWidth, cardHeight, 
       if (reference && !conflict) form.append('referenceImage', reference);
       else if (reference && conflict && textOnly) form.append('textOnly', 'true');
       const design = await api.generateBackground(form);
-      setResult({ ...design, model });
+      setGenerated(true);
       onUse(dataUrlToFile(design.image));
     } catch (err) {
       setError(getErrorMessage(err)
@@ -87,29 +85,16 @@ export default function AiDesignPanel({ api, eventTitle, cardWidth, cardHeight, 
     }
   };
 
-  const download = async (format) => {
-    try {
-      const jpeg = dataUrlToFile(result.image);
-      saveBlob(format === 'pdf' ? await cardFrameToPdf(jpeg) : jpeg, 'design.' + format);
-    } catch { setError('Could not download the design. Please retry.'); }
-  };
-
-  const use = () => { onUse(dataUrlToFile(result.image)); };
-
   return (
     <section aria-label="Design with AI" className="space-y-4 rounded-lg border border-ivory-300 p-4">
-      <div>
-        <h3 className="text-lg">Describe the design</h3>
-        <p className="text-sm text-stone-600">The AI paints the background only. The names, date, venue and message stay exact because the app writes them on top.</p>
-      </div>
-
-      <label className="block text-sm">
-        Colours, style and layout
+      <label className="block text-sm font-medium">
+        Background scenery
         <textarea className="input mt-1 min-h-24" value={prompt} maxLength={1000} disabled={busy} onChange={(event) => setPrompt(event.target.value)}
-          placeholder="e.g. Deep maroon and gold, Mughal floral border, soft glowing lanterns at the top, calm space in the middle" />
-        <span className="text-xs text-stone-500">{prompt.length}/1000</span>
+          placeholder="A moonlit garden with white roses, gold lanterns and a floral arch framing the couple" />
       </label>
-
+      <p className="text-xs text-stone-600">Describe the setting, colours and lighting. AI creates the scenery. Your wedding details are added exactly as typed.</p>
+      <details>
+        <summary className="cursor-pointer text-sm">Add a reference image (optional)</summary>
       <div className="space-y-2">
         <p className="text-sm">Reference image (optional, JPG or GIF)</p>
         <input key={fileInputKey} type="file" accept="image/jpeg,image/gif" onChange={pickReference} disabled={busy}
@@ -125,6 +110,8 @@ export default function AiDesignPanel({ api, eventTitle, cardWidth, cardHeight, 
           </div>
         )}
       </div>
+
+      </details>
 
       <fieldset className="space-y-2" disabled={busy}>
         <legend className="text-sm">Choose a model</legend>
@@ -158,24 +145,14 @@ export default function AiDesignPanel({ api, eventTitle, cardWidth, cardHeight, 
       {error && <p role="alert" className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{error} {models?.some((item) => item.available && item.id !== modelId) && 'You can try another model above.'}</p>}
 
       <div className="flex flex-wrap gap-2">
-        <button type="button" className="btn btn-outline" onClick={generate} disabled={busy || disabled || !modelId || blocked}>
+        <button type="button" className="btn btn-primary" onClick={generate} disabled={busy || disabled || !modelId || blocked}>
           {busy && <Spinner />}
-          {result ? 'Regenerate' : 'Generate design'}
+          {busy ? 'Creating invitation...' : generated ? 'Regenerate invitation' : 'Generate invitation'}
         </button>
-        {result && (
-          <button type="button" className="btn btn-primary" onClick={use} disabled={busy || disabled}>Apply again</button>
-        )}
       </div>
-      {busy && <p role="status" className="text-sm text-stone-600">Creating your design with {model?.label}. This can take up to a minute.</p>}
-      {result && !busy && (
-        <div className="space-y-1">
-          <button type="button" className="btn btn-outline btn-sm" onClick={() => download('jpg')}>Design JPG</button>
-          <button type="button" className="btn btn-outline btn-sm" onClick={() => download('pdf')}>Design PDF</button>
-          <img src={result.image} alt="AI generated card background" className="max-h-96 w-full rounded border object-contain" />
-          <p className="text-xs text-stone-600">Made with {result.model.label}. {result.usedReference ? 'Your reference image was used.' : 'No reference image was used.'}</p>
-          <p role="status" className="text-sm text-stone-700">Add event details below to download or share the card.</p>
-        </div>
-      )}
+      <p role="status" className="text-sm text-stone-600">
+        {busy ? 'Creating your card with ' + model.label + '...' : generated && 'Your invitation is ready. Preview it before downloading.'}
+      </p>
     </section>
   );
 }

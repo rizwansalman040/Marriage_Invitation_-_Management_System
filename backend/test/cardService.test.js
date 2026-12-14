@@ -39,6 +39,14 @@ const template = {
 };
 const info = (buffer) => sharp(buffer, { pages: -1 }).metadata();
 
+test('private wedding cards include the selected guest without changing the template', () => {
+  const guest = 'Mr Sheru and family';
+  const text = buildLayers(template, guest, '', { dedication: true }).layers.map((layer) => layer.text);
+  for (const line of ['Ayesha & Ali', 'A special invitation for', guest, template.venue]) assert.ok(text.includes(line));
+  const shared = buildLayers(template, '', '').layers.map((layer) => layer.text);
+  assert.ok(!shared.includes(guest) && !shared.includes('A special invitation for'));
+});
+
 test.before(async () => {
   stored.set(backgroundKey, await sharp({ create: { width: 600, height: 840, channels: 3, background: '#7a1f2b' } }).jpeg().toBuffer());
 });
