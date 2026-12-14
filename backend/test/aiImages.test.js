@@ -41,6 +41,7 @@ test('Model 1 (Cloudflare FLUX) sends a text-only request and returns a card-sha
   assert.equal(calls[0].options.headers.Authorization, 'Bearer cf-secret-token');
   const body = JSON.parse(calls[0].options.body);
   assert.ok(body.steps <= 8 && body.prompt.length <= 2048);
+  assert.deepEqual(Object.keys(body).sort(), ['prompt', 'steps']);
   assert.match(body.prompt, /Deep maroon with gold florals/);
   assert.match(body.prompt, /Do not draw any text/);
   assert.equal(result.usedReference, false);
