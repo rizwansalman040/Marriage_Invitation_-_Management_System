@@ -108,6 +108,7 @@ function buildLayers(template, name, link, { dedication = false } = {}) {
     title: template.eventTitle,
     couple: `${template.brideName} & ${template.groomName}`,
     guest: name,
+    message: template.message || '',
     date: [formatEventDate(template.eventDate), template.eventTime].filter(Boolean).join(' at '),
     venue: template.venue,
   };
@@ -203,6 +204,21 @@ async function ensureCard(invite, template, { force = false } = {}) {
   return true;
 }
 
+// Keep a separate invitation object so deleting the link never deletes shared artwork.
+async function attachAiCard(invite, asset) {
+  const { renderFinishedCard } = require('./r2CardRenderer');
+  const { body } = await r2.read(asset.publicId);
+  const output = asset.aiMotion === 'none'
+    ? { buffer: body, extension: 'jpg', contentType: 'image/jpeg' }
+    : await renderFinishedCard(body, asset.aiMotion);
+  const saved = await r2.put(
+    `r2/wedding-invitations/cards/${invite.host}/${invite._id}-${crypto.randomUUID()}.${output.extension}`,
+    output.buffer, output.contentType,
+  );
+  invite.gifUrl = saved.url;
+  invite.cardPublicId = saved.publicId;
+}
+
 /** Download links need no rewriting: exports are stored with a download content disposition. */
 const toDownloadUrl = (url) => String(url || '');
 
@@ -212,6 +228,7 @@ module.exports = {
   toDownloadUrl,
   computeFingerprint,
   ensureCard,
+  attachAiCard,
   buildLayers,
   sanitizeOverlayText,
 };

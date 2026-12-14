@@ -8,7 +8,8 @@ const { parsePagination, pageMeta } = require('../utils/pagination');
 const { escapeRegex } = require('../utils/sanitize');
 const { toInviteDTO } = require('../utils/serializers');
 const { makeInviteToken } = require('../utils/inviteToken');
-const { ensureCard } = require('../services/cardService');
+const { ensureCard, attachAiCard } = require('../services/cardService');
+const MediaAsset = require('../models/MediaAsset');
 const { deleteAsset } = require('../services/uploadService');
 
 const TEMPLATE_SUMMARY = 'eventTitle brideName groomName eventDate rsvpDeadline';
@@ -113,6 +114,10 @@ const MAX_TOKEN_ATTEMPTS = 5;
 const createInvite = asyncHandler(async (req, res) => {
   const { familyHeadName, templateId, phone } = req.body;
   const template = templateId ? await loadOwnTemplate(templateId, req.user.id) : null;
+  const aiCard = req.body.aiTemplateId && await MediaAsset.findOne({
+    _id: req.body.aiTemplateId, aiMotion: { $exists: true }, state: 'active', format: 'jpg',
+  }).lean();
+  if (req.body.aiTemplateId && !aiCard) throw new AppError('This AI invitation is no longer available.', 404);
 
   for (let attempt = 1; attempt <= MAX_TOKEN_ATTEMPTS; attempt += 1) {
     const invite = new FamilyInvite({
@@ -124,6 +129,7 @@ const createInvite = asyncHandler(async (req, res) => {
     });
     applyInvited(invite, req.body);
     if (template) await ensureCard(invite, template); // the card shows the link, so a new token needs a new card
+    if (aiCard) await attachAiCard(invite, aiCard);
     try {
       await invite.save();
     } catch (error) {

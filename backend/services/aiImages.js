@@ -150,10 +150,9 @@ async function generateDesign(input, deps = {}) {
   }
 }
 
-function generateCard(designPrompt, deps) {
-  const slot = env.AI_MODELS.find((item) => item.enabled && isConfigured(item));
-  if (!slot) throw new AppError('AI invitations are not configured yet.', 503, { code: 'AI_NOT_CONFIGURED' });
-  return generateDesign({ modelId: slot.id, designPrompt, completeCard: true }, deps);
+function generateCard(designPrompt, modelId, deps) {
+  if (!modelId) throw new AppError('Choose a model.', 400, { code: 'AI_MODEL_REQUIRED' });
+  return generateDesign({ modelId, designPrompt, completeCard: true }, deps);
 }
 
 module.exports = { listModels, generateDesign, generateCard, buildPrompt, prepareReference, referenceSupport, resetUsage, providers };

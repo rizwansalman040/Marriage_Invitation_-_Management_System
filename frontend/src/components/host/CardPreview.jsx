@@ -7,7 +7,7 @@ import { LayerCanvas } from './LayerEditor';
  * from the same settings; this preview uses a similar layout and proportions (sizes scale with the card width using container units).
  */
 export default function CardPreview({ values, imageUrl, familyName = '', label }) {
-  if (Array.isArray(values.layers)) return <LayerCanvas values={values} imageUrl={imageUrl} layers={values.layers} />;
+  if (Array.isArray(values.layers)) return <LayerCanvas familyName={familyName} values={values} imageUrl={imageUrl} layers={values.layers} />;
   const colors = { ...DEFAULT_COLORS, ...(values.themeColors || {}) };
   const font = FONT_CSS[values.fontStyle] || FONT_CSS.classic;
   const couple = [values.brideName, values.groomName].filter(Boolean).join(' & ') || 'Bride & Groom';

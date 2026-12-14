@@ -19,8 +19,9 @@ require.cache[require.resolve('../services/r2Storage')] = { loaded: true, export
   remove: async (key) => { removed.push(key); },
 } };
 
-const { ensureCard, ensureTemplateExport, computeFingerprint, buildLayers } = require('../services/cardService');
+const { ensureCard, ensureTemplateExport, computeFingerprint, buildLayers, attachAiCard } = require('../services/cardService');
 const Template = require('../models/Template');
+const { parseLayout } = require('../utils/cardLayout');
 
 const backgroundKey = 'r2/wedding-invitations/templates/host/background.jpg';
 const template = {
@@ -45,6 +46,19 @@ test('private wedding cards include the selected guest without changing the temp
   for (const line of ['Ayesha & Ali', 'A special invitation for', guest, template.venue]) assert.ok(text.includes(line));
   const shared = buildLayers(template, '', '').layers.map((layer) => layer.text);
   assert.ok(!shared.includes(guest) && !shared.includes('A special invitation for'));
+});
+
+test('custom text positions survive layout validation and template storage while field text updates', () => {
+  const moved = ['title', 'couple', 'message', 'date', 'venue', ''].map((field, i) => ({
+    id: 'line-' + i, kind: 'text', field, text: field ? '' : 'Welcome', x: 31 + i, y: 10 + 13 * i,
+    width: 60, height: 10, rotation: 12, color: '#fff8ec', size: 4, font: 'Georgia', bold: false, italic: false,
+  }));
+  const saved = new Template({ ...template, layers: parseLayout(JSON.stringify(moved)) }).toObject();
+  const { layers } = buildLayers({ ...saved, message: 'New message' }, '', '');
+  assert.deepEqual(layers.slice(0, moved.length).map(({ x, y, rotation }) => [x, y, rotation]),
+    moved.map(({ x, y, rotation }) => [x, y, rotation]));
+  assert.equal(layers[2].text, 'New message');
+  assert.equal(layers[5].text, 'Welcome');
 });
 
 test.before(async () => {
@@ -111,6 +125,35 @@ test('a template that still points at the earlier image service renders from its
   assert.equal(rendered.contentType, 'image/gif');
   assert.deepEqual(calls, [legacy.baseAssetUrl]);
   await assert.rejects(renderCard({ ...legacy, baseAssetUrl: 'https://evil.example/x.jpg' }, []), { code: 'CARD_BACKGROUND_REQUIRED' });
+});
+
+test('GIF sticker animates on the invitation and stays on frame one for JPG and PDF', async () => {
+  const { renderCard } = require('../services/r2CardRenderer');
+  const key = 'r2/wedding-invitations/layer-media/host/flowers.gif';
+  const url = 'https://art.example.test/' + key;
+  const frame = (background) => sharp({ create: { width: 30, height: 30, channels: 3, background } }).png().toBuffer();
+  stored.set(key, await sharp([await frame('red'), await frame('blue')], { join: { animated: true } })
+    .gif({ delay: [100, 100] }).toBuffer());
+  const layers = parseLayout(JSON.stringify([{
+    id: 'sticker', kind: 'gif', x: 25, y: 35, width: 15, height: 15, rotation: 0, url,
+  }]), 'host', new Map([[url, { publicId: key, format: 'gif' }]]));
+  const pixel = async (buffer, page) => sharp(buffer, { page }).extract({ left: 150, top: 294, width: 1, height: 1 }).raw().toBuffer();
+  const jpg = await renderCard(template, layers, { format: 'jpeg' });
+  assert.ok((await pixel(jpg.buffer, 0))[0] > 220);
+  const invite = { _id: 'sticker', host: 'host', familyHeadName: 'Mr King', inviteToken: 'family' };
+  await ensureCard(invite, { ...template, layers });
+  const gif = stored.get(invite.cardPublicId);
+  const { pages } = await info(gif);
+  assert.ok(pages > 1);
+  assert.ok((await pixel(gif, 0))[0] > 220);
+  assert.ok((await pixel(gif, pages - 1))[2] > 220);
+});
+
+test('a shared AI invitation gets an independent copy with no extra text', async () => {
+  const invite = { _id: 'ai', host: 'host' };
+  await attachAiCard(invite, { publicId: backgroundKey, aiMotion: 'none' });
+  assert.notEqual(invite.cardPublicId, backgroundKey);
+  assert.deepEqual(stored.get(invite.cardPublicId), stored.get(backgroundKey));
 });
 
 test('allows an RSVP deadline on the event day and rejects later dates', async () => {

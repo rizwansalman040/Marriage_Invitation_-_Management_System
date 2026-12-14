@@ -36,13 +36,22 @@ const dims = async (buffer) => { const m = await sharp(buffer).metadata(); retur
 test('complete invitations preserve pasted wording and the entire image without template overlays', async () => {
   const { calls, fetchImpl } = recorder(() => reply({ success: true, result: { image: square } }));
   const wording = 'Bilal Tariq & Ayesha Nadeem\n26 December 2026\nGreen and gold';
-  const { buffer } = await ai.generateCard(wording, { fetchImpl });
+  const { buffer } = await ai.generateCard(wording, 'model-1', { fetchImpl });
   const { prompt } = JSON.parse(calls[0].options.body);
   assert.ok(prompt.endsWith(wording));
   assert.doesNotMatch(prompt, /Do not draw any text|Event title|Bride & Groom|Event date/i);
   assert.deepEqual(await dims(buffer), ['jpeg', 1000, 1000]);
   const { channels } = await sharp(buffer).stats();
   assert.ok(channels.every(({ min, max }) => min === max), 'solid model output stays solid');
+});
+
+test('complete cards require a choice and route the second visible option to Gemini', async () => {
+  const { calls, fetchImpl } = recorder(() => reply({ candidates: [{ content: { parts: [{ inlineData: { data: square } }] } }] }));
+  assert.throws(() => ai.generateCard('Wedding invitation'), { code: 'AI_MODEL_REQUIRED' });
+  await assert.rejects(ai.generateCard('Wedding invitation', 'unknown', { fetchImpl }), { code: 'AI_MODEL_UNAVAILABLE' });
+  await ai.generateCard('Wedding invitation', 'model-4', { fetchImpl });
+  assert.equal(calls.length, 1);
+  assert.equal(new URL(calls[0].url).hostname, 'generativelanguage.googleapis.com');
 });
 
 test('Model 1 (Cloudflare FLUX) sends a text-only request and returns a card-shaped JPEG', async () => {

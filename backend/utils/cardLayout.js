@@ -1,7 +1,7 @@
 'use strict';
 
 const KINDS = ['text', 'image', 'sticker', 'gif'];
-const FIELDS = ['', 'title', 'couple', 'guest', 'date', 'venue'];
+const FIELDS = ['', 'title', 'couple', 'guest', 'date', 'venue', 'message'];
 const FONTS = ['Arial', 'Georgia'];
 const bounded = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
 

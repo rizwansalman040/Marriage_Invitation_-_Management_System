@@ -187,6 +187,8 @@ const inviteCreateRules = [
     .customSanitizer(cleanText)
     .isLength({ min: 2, max: 120 }).withMessage('Family head name must be 2 to 120 characters.'),
   body('templateId').optional().isMongoId().withMessage('Choose a valid template.'),
+  body('aiTemplateId').optional().isMongoId().withMessage('Choose a valid AI invitation.')
+    .custom((_, { req }) => !req.body.templateId).withMessage('Choose only one invitation card.'),
   phoneRule,
   ...invitedRules,
 ];

@@ -100,7 +100,8 @@ async function renderCard(template, layers, { format = 'gif', background, bright
   const motion = format === 'gif' && ['sparkle', 'petals'].includes(template.animation) ? template.animation : null;
   const fullWidth = template.cardWidth || 1000;
   const fullHeight = template.cardHeight || 1400;
-  const width = motion ? Math.min(fullWidth, ANIMATED_WIDTH) : fullWidth;
+  const animated = motion || (format === 'gif' && layers.some((item) => item.kind === 'gif'));
+  const width = animated ? Math.min(fullWidth, ANIMATED_WIDTH) : fullWidth;
   const height = Math.round(fullHeight * width / fullWidth);
   const image = (input, options = {}) => sharp(input, { limitInputPixels: maxPixels, ...options });
   const media = new Map();
@@ -163,7 +164,7 @@ async function renderCard(template, layers, { format = 'gif', background, bright
   if (format === 'jpeg') {
     frames = 1;
   } else if (animatedAssets.length) {
-    const duration = Math.min(10000, Math.max(100, ...animatedAssets.map((asset) => asset.duration)));
+    const duration = Math.min(10000, Math.max(motion ? ANIMATION_FRAMES * ANIMATION_DELAY_MS : 100, ...animatedAssets.map((asset) => asset.duration)));
     frames = Math.max(2, Math.min(60, Math.floor(maxPixels / (width * height)), Math.ceil(duration / 55)));
     delay = Math.max(20, Math.round(duration / frames));
   } else if (motion) {
@@ -208,4 +209,9 @@ async function renderCard(template, layers, { format = 'gif', background, bright
   return { buffer, contentType: 'image/gif', extension: 'gif', frames };
 }
 
-module.exports = { renderCard, motionSvg, ANIMATION_FRAMES };
+async function renderFinishedCard(background, animation) {
+  const { width, height } = await require('sharp')(background, { limitInputPixels: 1400000 }).metadata();
+  return renderCard({ cardWidth: width, cardHeight: height, animation }, [], { format: 'gif', background, brightness: 1 });
+}
+
+module.exports = { renderCard, renderFinishedCard, motionSvg, ANIMATION_FRAMES };

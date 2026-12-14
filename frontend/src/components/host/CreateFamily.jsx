@@ -2,13 +2,16 @@ import { useState } from 'react';
 import { hostApi } from '../../api/endpoints';
 import { normalizeError } from '../../api/axios';
 import { useToast } from '../../context/ToastContext';
-import { copyText } from '../../lib/format';
+import { copyText, formatDate } from '../../lib/format';
+import CardPreview from './CardPreview';
+import PreviewImage from '../ui/PreviewImage';
+import SharedMedia from './SharedMedia';
 import { reportFormErrors } from '../../lib/formErrors';
 import InvitedGuestsFields, { emptyInvited, invitedToPayload, validateInvited } from './InvitedGuestsFields';
 import FormField from '../ui/FormField';
 import Spinner from '../ui/Spinner';
 
-export default function CreateFamily({ onCreated }) {
+export default function CreateFamily({ templates = [], onCreated }) {
   const toast = useToast();
   const [form, setForm] = useState({ familyHeadName: '', phone: '' });
   const [invited, setInvited] = useState(emptyInvited);
@@ -16,6 +19,9 @@ export default function CreateFamily({ onCreated }) {
   const [serverError, setServerError] = useState('');
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState(null);
+  const [templateId, setTemplateId] = useState('');
+  const [aiCard, setAiCard] = useState(null);
+  const selected = templates.find((item) => item._id === templateId);
 
   const set = (field) => (event) => setForm((f) => ({ ...f, [field]: event.target.value }));
 
@@ -33,10 +39,15 @@ export default function CreateFamily({ onCreated }) {
 
     setBusy(true);
     try {
-      const res = await hostApi.createInvite({ familyHeadName: name, phone: form.phone.trim(), ...invitedToPayload(invited) });
+      const res = await hostApi.createInvite({
+        familyHeadName: name, phone: form.phone.trim(), ...invitedToPayload(invited),
+        templateId: selected?._id, aiTemplateId: aiCard?._id,
+      });
       setCreated(res.invite);
       setForm((f) => ({ ...f, familyHeadName: '', phone: '' }));
       setInvited(emptyInvited());
+      setTemplateId('');
+      setAiCard(null);
       onCreated();
     } catch (err) {
       const normalized = normalizeError(err);
@@ -69,6 +80,29 @@ export default function CreateFamily({ onCreated }) {
         <FormField id="phone" label="Phone (optional)" error={errors.phone} hint="Only for your own reference.">
           <input id="phone" inputMode="tel" className="input" value={form.phone} onChange={set('phone')} maxLength={20} />
         </FormField>
+        <fieldset disabled={busy} className="space-y-3 rounded-lg border border-ivory-300 p-3">
+          <legend className="label">Invitation card (optional)</legend>
+          <FormField id="templateId" label="Saved template" error={errors.templateId}
+            hint="The selected card appears above the RSVP form. Leave this empty for a link only.">
+            <select id="templateId" className="input" value={aiCard ? 'ai' : templateId}
+              onChange={(event) => { setTemplateId(event.target.value); setAiCard(null); }}>
+              <option value="">No card</option>
+              {aiCard && <option value="ai">Selected AI invitation</option>}
+              {templates.map((item) => (
+                <option key={item._id} value={item._id}>{item.eventTitle} — {item.brideName} &amp; {item.groomName} · {formatDate(item.eventDate)}</option>
+              ))}
+            </select>
+          </FormField>
+          <SharedMedia api={hostApi} kind="ai-template" browseLabel="Choose a shared AI invitation" selectLabel="Use this card"
+            selectedId={aiCard?._id} onSelect={(item) => { setAiCard(item); setTemplateId(''); }} />
+          {aiCard && <p className="hint">This card is sent as shown. Check any guest names already printed on it.</p>}
+          {(selected || aiCard) && (
+            <div className="mx-auto max-w-xs">
+              {aiCard ? <PreviewImage src={aiCard.url} className="w-full rounded-lg" alt="Selected AI invitation" />
+                : <CardPreview values={selected} imageUrl={selected.baseAssetUrl} familyName={form.familyHeadName.trim()} />}
+            </div>
+          )}
+        </fieldset>
         <button type="submit" className="btn btn-primary" disabled={busy}>
           {busy && <Spinner />}
           Create family link
@@ -79,6 +113,7 @@ export default function CreateFamily({ onCreated }) {
         {created ? (
           <div className="card space-y-4 p-5">
             <h2 className="text-2xl" role="status">Family link ready for {created.familyHeadName}</h2>
+            {created.gifUrl && <PreviewImage src={created.gifUrl} alt="Card shown on the family page" className="mx-auto max-h-80 rounded-lg object-contain" />}
             <div>
               <label htmlFor="new-link" className="label">Family link</label>
               <div className="flex gap-2">
@@ -89,7 +124,7 @@ export default function CreateFamily({ onCreated }) {
                 Invited: <strong>{created.invitedCount} {created.invitedCount === 1 ? 'guest' : 'guests'}</strong>. Share this link with {created.familyHeadName}.
                 It opens their page, where they confirm who is coming.
               </p>
-              <a className="btn btn-outline btn-sm mt-2" href={`${created.inviteLink}#rsvp-heading`} target="_blank" rel="noreferrer">Open the family’s page</a>
+              <a className="btn btn-outline btn-sm mt-2" href={created.inviteLink} target="_blank" rel="noreferrer">Open the family’s page</a>
             </div>
           </div>
         ) : (

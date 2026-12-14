@@ -11,7 +11,7 @@ const { parseLayout } = require('../utils/cardLayout');
 const mongoose = require('mongoose');
 const MediaAsset = require('../models/MediaAsset');
 const { registerMedia, importExistingMedia, saveWithMedia } = require('../services/mediaLibrary');
-const { renderCard } = require("../services/r2CardRenderer");
+const { renderCard, renderFinishedCard } = require('../services/r2CardRenderer');
 const { buildLayers, ensureTemplateExport, toDownloadUrl } = require('../services/cardService');
 const ai = require('../services/aiImages');
 
@@ -198,6 +198,13 @@ const uploadLayer = asyncHandler(async (req, res) => {
   if (req.body.kind === 'gif' && !isGif) {
     throw new AppError('Choose a valid GIF file.', 400, { code: 'GIF_REQUIRED' });
   }
+  if (isGif) {
+    try {
+      await require('sharp')(req.file.buffer, { limitInputPixels: 25000000 }).resize(1, 1).raw().toBuffer();
+    } catch {
+      throw new AppError('This GIF could not be read. Choose another file.', 400);
+    }
+  }
   if (['image', 'sticker'].includes(req.body.kind) && isGif) {
     throw new AppError('Upload animated GIFs in the GIF section.', 400, { code: 'GIF_UPLOAD_REQUIRED' });
   }
@@ -292,7 +299,7 @@ const generateCard = asyncHandler(async (req, res) => {
   if (typeof prompt !== 'string' || prompt.trim().length < 5 || prompt.length > 1000) {
     throw new AppError('Enter 5 to 1000 characters for your invitation.', 400);
   }
-  const { buffer } = await ai.generateCard(prompt);
+  const { buffer } = await ai.generateCard(prompt, req.body.modelId);
   res.set('Cache-Control', 'no-store').type('image/jpeg').send(buffer);
 });
 
@@ -301,9 +308,7 @@ const animateCard = asyncHandler(async (req, res) => {
   if (!Template.ANIMATIONS.includes(animation) || !req.file || detectImageType(req.file.buffer) !== 'jpg') {
     throw new AppError('Choose a motion and generate a card first.', 400);
   }
-  const { width, height } = await require('sharp')(req.file.buffer, { limitInputPixels: 1400000 }).metadata();
-  const card = { cardWidth: width, cardHeight: height, animation };
-  const output = await renderCard(card, [], { format: 'gif', background: req.file.buffer, brightness: 1 });
+  const output = await renderFinishedCard(req.file.buffer, animation);
   res.set('Cache-Control', 'no-store').type('image/gif').send(output.buffer);
 });
 

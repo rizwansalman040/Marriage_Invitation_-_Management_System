@@ -28,6 +28,7 @@ export default function HostDashboard() {
 
   const [tab, setTab] = useState('guests');
   const [templates, setTemplates] = useState([]);
+  const [selectedAiTemplate, setSelectedAiTemplate] = useState(null);
   const [summary, setSummary] = useState(null);
   const [summaryError, setSummaryError] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
@@ -36,7 +37,12 @@ export default function HostDashboard() {
   const loadTemplates = useCallback(async () => {
     try {
       const res = await hostApi.listTemplates({ limit: 50 });
-      setTemplates(res.templates);
+      const items = [...res.templates];
+      for (let page = 2; page <= res.pagination?.pages; page += 1) {
+        const next = await hostApi.listTemplates({ page, limit: 50 });
+        items.push(...next.templates);
+      }
+      setTemplates(items);
     } catch (err) {
       toast.error(getErrorMessage(err));
     }
@@ -98,7 +104,10 @@ export default function HostDashboard() {
             role="tab"
             aria-selected={tab === t.id}
             aria-controls={`panel-${t.id}`}
-            onClick={() => setTab(t.id)}
+            onClick={() => {
+              if (t.id !== 'ai') setSelectedAiTemplate(null);
+              setTab(t.id);
+            }}
             className={`-mb-px rounded-t-lg border-b-2 px-4 py-2.5 text-sm font-medium ${
               tab === t.id ? 'border-maroon-700 bg-white text-maroon-800' : 'border-transparent text-stone-600 hover:text-maroon-700'
             }`}
@@ -113,11 +122,15 @@ export default function HostDashboard() {
           <GuestList templates={templates} refreshKey={refreshKey} onChanged={handleChanged} onGoToCreate={() => setTab('create')} />
         )}
         {tab === 'create' && (
-          <CreateFamily onCreated={() => handleChanged({ summaryOnly: true })} />
+          <CreateFamily templates={templates} onCreated={() => handleChanged({ summaryOnly: true })} />
         )}
-        {tab === 'ai' && <AiDesignPanel />}
+        {tab === 'ai' && <AiDesignPanel template={selectedAiTemplate} />}
         {tab === 'templates' && (
-          <TemplateStudio templates={templates} onChanged={handleChanged} />
+          <TemplateStudio templates={templates} onChanged={handleChanged} onOpenAiTemplate={(asset) => {
+            setSelectedAiTemplate(asset);
+            setTab('ai');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }} />
         )}
         {tab === 'media' && <SharedMedia api={hostApi} />}
         {tab === 'excel' && <ExcelConnection />}

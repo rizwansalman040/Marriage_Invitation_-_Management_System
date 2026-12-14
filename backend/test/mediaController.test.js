@@ -33,11 +33,56 @@ mock('../models/HiddenMedia', {
   deleteOne: async ({ user }) => { hidden.delete(user); },
   deleteMany: async () => { hidden.clear(); },
 });
-mock('../models/Template', { exists: async () => inUse });
+mock('../models/Template', { exists: async () => inUse, ANIMATIONS: ['none', 'sparkle', 'petals'] });
 mock('../config/env', {});
 mock('../services/mediaLibrary', { importExistingMedia: async () => {} });
 mock('../services/r2Storage', { isR2Key: (key) => /^r2\//.test(key), remove: async () => { destroys += 1; } });
 const media = require('../controllers/mediaController');
+
+test('AI templates preserve the JPEG and motion, exclude prompts and clean up a failed upload', async (t) => {
+  const storage = require('../services/r2Storage');
+  const assets = require('../models/MediaAsset');
+  const jpeg = await require('sharp')({ create: { width: 80, height: 100, channels: 3, background: 'gold' } }).jpeg().toBuffer();
+  const objects = new Map();
+  let saved;
+  const original = { ...storage };
+  t.after(() => {
+    Object.assign(storage, original);
+    delete storage.put;
+    delete storage.read;
+    delete assets.create;
+    delete assets.findOne;
+  });
+  storage.put = async (publicId, body) => {
+    objects.set(publicId, body);
+    return { publicId, url: 'https://art.example.test/' + publicId };
+  };
+  storage.read = async (key) => ({ body: objects.get(key) });
+  storage.remove = async (key) => objects.delete(key);
+  assets.create = async (fields) => { saved = fields; return { _id: 'card' }; };
+  const share = (buffer) => new Promise((resolve, reject) => {
+    media.shareAiTemplate({
+      user: { id: 'host' }, body: { animation: 'sparkle', designPrompt: 'private' }, file: { buffer },
+    }, { status() { return this; }, json: resolve }, reject);
+  });
+  await assert.rejects(share(Buffer.from('invalid')), /valid invitation/);
+  assert.equal(objects.size, 0);
+  assert.equal((await share(jpeg)).id, 'card');
+  assert.equal(saved.aiMotion, 'sparkle');
+  assert.equal(saved.designPrompt, undefined);
+  assets.findOne = (filter) => ({ lean: async () => {
+    assert.deepEqual(filter, { _id: 'card', state: 'active', aiMotion: { $exists: true }, format: 'jpg' });
+    return saved;
+  } });
+  const result = await new Promise((resolve, reject) => {
+    media.downloadAiTemplate({ user: { id: 'other' }, params: { id: 'card' } },
+      { set() { return this; }, type() { return this; }, send: resolve }, reject);
+  });
+  assert.deepEqual(result, jpeg);
+  assets.create = async () => { throw new Error('save failed'); };
+  await assert.rejects(share(jpeg), /save failed/);
+  assert.deepEqual([...objects.keys()], [saved.publicId]);
+});
 
 function request(handler, id, { view, role = 'host' } = {}) {
   return new Promise((resolve, reject) => {

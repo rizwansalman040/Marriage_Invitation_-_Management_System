@@ -7,6 +7,7 @@ import { useToast } from '../../context/ToastContext';
 import { reportFormErrors } from '../../lib/formErrors';
 import { DEFAULT_COLORS, EVENT_SUGGESTIONS, FONT_STYLES, formatDate, toDateInput } from '../../lib/format';
 import CardPreview from './CardPreview';
+import LayerEditor, { textStyle } from './LayerEditor';
 import SharedMedia from './SharedMedia';
 import TemplateGifDownload from './TemplateGifDownload';
 import FormField from '../ui/FormField';
@@ -39,7 +40,7 @@ function makeBlankBackground(width, height, color) {
 }
 
 const ANIMATIONS = [
-  { value: 'none', label: 'No motion (still card)' },
+  { value: 'none', label: 'No extra motion' },
   { value: 'sparkle', label: 'Twinkling sparkles' },
   { value: 'petals', label: 'Falling petals' },
 ];
@@ -89,7 +90,7 @@ const fromTemplate = (t) => ({
 });
 
 /** Create, edit and delete card templates, with a live preview. */
-export default function TemplateStudio({ templates, onChanged, templateApi = hostApi }) {
+export default function TemplateStudio({ templates, onChanged, templateApi = hostApi, onOpenAiTemplate }) {
   const toast = useToast();
   const [editing, setEditing] = useState(null); // template object being edited, or null for "new"
   const [form, setForm] = useState(emptyForm);
@@ -103,6 +104,7 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
   const [customSize, setCustomSize] = useState(false);
   const [editorVersion, setEditorVersion] = useState(0); // resets the file input
   const [libraryBackground, setLibraryBackground] = useState(null);
+  const [gifContainer, setGifContainer] = useState(null);
   const [mediaRefresh, setMediaRefresh] = useState(0);
   const [savedTemplate, setSavedTemplate] = useState(null);
 
@@ -131,8 +133,28 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
 
   const previewImage = useMemo(() => libraryBackground?.url || fileUrl || source?.baseAssetUrl || editing?.baseAssetUrl || '', [fileUrl, libraryBackground, source, editing]);
 
-  const set = (field) => (event) => setForm((f) => ({ ...f, [field]: event.target.value }));
-  const setColor = (key) => (event) => setForm((f) => ({ ...f, themeColors: { ...f.themeColors, [key]: event.target.value } }));
+  const set = (field) => (event) => {
+    const value = event.target.value;
+    setForm((f) => {
+      if (field !== 'fontStyle' || !f.layers) return { ...f, [field]: value };
+      const layers = f.layers.map((layer) => {
+        if (layer.kind !== 'text' || !layer.field) return layer;
+        const { font, bold, italic } = textStyle(layer.field, value);
+        return { ...layer, font, bold, italic };
+      });
+      return { ...f, fontStyle: value, layers };
+    });
+  };
+  const setColor = (key) => (event) => {
+    const color = event.target.value;
+    setForm((f) => ({
+      ...f, themeColors: { ...f.themeColors, [key]: color },
+      layers: f.layers?.map((layer) => {
+        const target = ['title', 'guest'].includes(layer.field) ? 'accent' : 'text';
+        return layer.kind === 'text' && layer.field && key === target ? { ...layer, color } : layer;
+      }) ?? null,
+    }));
+  };
 
   const startNew = () => {
     setEditorVersion((value) => value + 1);
@@ -384,11 +406,12 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
             }} />
         </section>
 
+        <div ref={setGifContainer} />
         <fieldset disabled={busy} className="space-y-4">
         <section aria-label="Card output" className="space-y-2 rounded-lg border border-ivory-300 p-4">
           <h3 className="text-lg">Card output</h3>
           <FormField id="animation" label="Motion for the GIF" error={err('animation')}
-            hint="With motion the GIF is a real animation. Without it the GIF is a single still frame. JPG and PDF stay still.">
+            hint="GIF stickers animate even without extra motion. JPG and PDF use the first frame of each sticker.">
             <select id="animation" className="input" value={form.animation} onChange={set('animation')}>
               {ANIMATIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
             </select>
@@ -421,18 +444,20 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
           <h3 className="mb-3 text-lg">Live preview</h3>
 
           {libraryBackground && <p className="my-2 text-sm">Background selected from the shared library</p>}
-          <CardPreview values={form} imageUrl={previewImage} label="Live preview of the invitation card" />
+          <p className="mb-3 text-sm text-stone-600">Drag text or stickers to move them. Select a layer to resize or rotate it, or use the arrow keys for small adjustments.</p>
+          <LayerEditor key={editorVersion} gifContainer={gifContainer} mediaApi={templateApi} busy={busy} setBusy={setBusy} values={form} imageUrl={previewImage} layers={form.layers}
+            onChange={(layers) => setForm((value) => ({ ...value, layers }))} />
           {form.animation !== 'none' && <p className="mt-2 text-xs text-stone-600">Motion ({ANIMATIONS.find((item) => item.value === form.animation)?.label.toLowerCase()}) is added when the GIF is created, so it is not shown in this still preview.</p>}
-          {Array.isArray(form.layers) && (
-            <div className="mt-3 space-y-2 text-sm">
-              <p>This template uses an older custom layout.</p>
-              <button type="button" className="btn btn-outline btn-sm" onClick={() => setForm((value) => ({ ...value, layers: null }))}>
-                Switch to the standard layout
-              </button>
-            </div>
-          )}
         </div>
       </div>
+
+      {onOpenAiTemplate && (
+        <section className="lg:col-span-2 space-y-3">
+          <h2 className="text-2xl">Shared AI templates</h2>
+          <p className="text-sm text-stone-600">Open a finished invitation to download it or change its GIF motion. The printed text stays as shown.</p>
+          <SharedMedia api={templateApi} expanded kind="ai-template" selectLabel="Open invitation" onSelect={onOpenAiTemplate} />
+        </section>
+      )}
 
       <section className="lg:col-span-2" aria-label="Your templates">
         <h2 className="mb-3 text-2xl">Your templates</h2>
