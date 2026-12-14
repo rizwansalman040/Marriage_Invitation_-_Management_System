@@ -6,7 +6,7 @@ import { LayerCanvas } from './LayerEditor';
  * Live approximation of the generated card. The real card is drawn by the server
  * from the same settings; this preview uses a similar layout and proportions (sizes scale with the card width using container units).
  */
-export default function CardPreview({ values, imageUrl, familyName = 'Mr. & Mrs. Sample Family', label }) {
+export default function CardPreview({ values, imageUrl, familyName = '', label }) {
   if (Array.isArray(values.layers)) return <LayerCanvas values={values} imageUrl={imageUrl} layers={values.layers} />;
   const colors = { ...DEFAULT_COLORS, ...(values.themeColors || {}) };
   const font = FONT_CSS[values.fontStyle] || FONT_CSS.classic;

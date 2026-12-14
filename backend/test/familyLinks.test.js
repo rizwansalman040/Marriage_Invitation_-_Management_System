@@ -93,6 +93,13 @@ test('creating a family stores the invited guests and the link; a token collisio
   const second = await run(invites.createInvite, { body: { familyHeadName: 'Mrs Khan', templateId: template._id, invitedMode: 'total', invitedTotal: 5 } });
   assert.deepEqual([second.body.invite.invitedMode, second.body.invite.invitedCount, second.body.invite.invitedMembers], ['total', 5, []]);
   assert.equal(saved.length, 2);
+  const before = cards.length;
+  const input = { familyHeadName: 'Link Only', invitedMode: 'total', invitedTotal: 2 };
+  assert.equal((await validateBody(inviteCreateRules, { body: input })).error, undefined);
+  const direct = await run(invites.createInvite, { body: input });
+  assert.equal(direct.body.invite.template, null);
+  assert.ok(direct.body.invite.inviteLink);
+  assert.equal(cards.length, before);
 });
 
 test('editing the name or the guest count never changes the link that was already sent', async () => {
@@ -119,5 +126,9 @@ test('the public page shows the right family and invited count, and older invita
   FamilyInvite.findOne = () => chain(row({}));
   page = (await run(publicInvites.getPublicInvite, { params: { inviteToken: 'Mr_Sheru-3fa91c2d7b40' } })).body;
   assert.equal(page.invite.invited, null);
+  FamilyInvite.findOne = () => chain(row({ template: null, gifUrl: '' }));
+  page = (await run(publicInvites.getPublicInvite, { params: { inviteToken: 'x' } })).body;
+  assert.deepEqual(page.event, {});
+  assert.equal(page.invite.canEdit, true);
   assert.equal(page.invite.familyHeadName, 'Mr King');
 });

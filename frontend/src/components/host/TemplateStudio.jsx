@@ -1,6 +1,7 @@
 import PreviewImage from '../ui/PreviewImage';
 import { useEffect, useMemo, useState } from 'react';
-import { hostApi } from '../../api/endpoints';
+import { cardFrameToPdf } from '../../lib/cardPdf';
+import { hostApi, saveBlob } from '../../api/endpoints';
 import { getErrorMessage, normalizeError } from '../../api/axios';
 import { useToast } from '../../context/ToastContext';
 import { reportFormErrors } from '../../lib/formErrors';
@@ -89,7 +90,7 @@ const fromTemplate = (t) => ({
 });
 
 /** Create, edit and delete card templates, with a live preview. */
-export default function TemplateStudio({ templates, onChanged, templateApi = hostApi, onCreateFamily }) {
+export default function TemplateStudio({ templates, onChanged, templateApi = hostApi, ai = false }) {
   const toast = useToast();
   const [editing, setEditing] = useState(null); // template object being edited, or null for "new"
   const [form, setForm] = useState(emptyForm);
@@ -107,6 +108,18 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
   const [savedTemplate, setSavedTemplate] = useState(null);
   const [aiVersion, setAiVersion] = useState(0);
 
+
+  const [source, setSource] = useState(null);
+  const [page, setPage] = useState(1);
+  const [gallery, setGallery] = useState({ templates: [] });
+  useEffect(() => {
+    let active = true;
+    templateApi.listShared(page).then((data) => {
+      if (active) setGallery(data);
+    }).catch((error) => { if (active) toast.error(getErrorMessage(error)); });
+    return () => { active = false; };
+  }, [templateApi, page, toast, mediaRefresh]);
+
   // Local preview of the chosen file; released when it changes.
   useEffect(() => {
     if (!file) {
@@ -118,7 +131,7 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
     return () => URL.revokeObjectURL(url);
   }, [file]);
 
-  const previewImage = useMemo(() => libraryBackground?.url || fileUrl || editing?.baseAssetUrl || '', [fileUrl, libraryBackground, editing]);
+  const previewImage = useMemo(() => libraryBackground?.url || fileUrl || source?.baseAssetUrl || editing?.baseAssetUrl || '', [fileUrl, libraryBackground, source, editing]);
 
   const set = (field) => (event) => setForm((f) => ({ ...f, [field]: event.target.value }));
   const setColor = (key) => (event) => setForm((f) => ({ ...f, themeColors: { ...f.themeColors, [key]: event.target.value } }));
@@ -126,6 +139,7 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
   const startNew = () => {
     setEditorVersion((value) => value + 1);
     setEditing(null);
+    setSource(null);
     setCustomSize(false);
     setForm(emptyForm());
     setFile(null);
@@ -134,9 +148,11 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
     setServerError('');
   };
 
-  const startEdit = (template) => {
+  const startEdit = (template, copy = false) => {
     setEditorVersion((value) => value + 1);
-    setEditing(template);
+    setSource(copy ? template : null);
+    setEditing(copy ? null : template);
+    setAiVersion((value) => value + 1);
     setCustomSize(false);
     setForm(fromTemplate(template));
     setFile(null);
@@ -188,6 +204,8 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
   const handleSubmit = async (event) => {
     event.preventDefault();
     const formElement = event.currentTarget;
+    const format = event.nativeEvent.submitter?.value;
+    if (!format) return;
     setServerError('');
     const next = validate();
     setErrors(next);
@@ -200,12 +218,21 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
         ...form, cardWidth: form.cardWidth || undefined, cardHeight: form.cardHeight || undefined,
         backgroundAssetId: libraryBackground?._id,
       };
+
+      if (!file && !libraryBackground) payload.sourceTemplateId = source?._id || editing?._id;
+      const background = file || (libraryBackground || editing || source ? null
+        : await makeBlankBackground(form.cardWidth, form.cardHeight, form.themeColors.primary));
+      if (format === 'jpg' || format === 'pdf') {
+        const jpeg = await templateApi.downloadDraft(payload, background);
+        saveBlob(format === 'pdf' ? await cardFrameToPdf(jpeg) : jpeg, 'invitation.' + format);
+        return;
+      }
+      payload.shared = true;
       let result;
       if (editing) {
         result = await templateApi.updateTemplate(editing._id, payload, file);
         toast.success('Template saved.');
       } else {
-        const background = file || (libraryBackground ? null : await makeBlankBackground(form.cardWidth, form.cardHeight, form.themeColors.primary));
         result = await templateApi.createTemplate(payload, background);
         toast.success('Template created.');
       }
@@ -247,11 +274,16 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)]">
       <form onSubmit={handleSubmit} noValidate className="card space-y-4 p-5">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-2xl">{editing ? 'Edit template' : 'New template'}</h2>
+          <h2 className="text-2xl">{editing ? 'Edit template' : ai ? 'AI Template Studio' : 'Template Studio'}</h2>
           {editing && (
             <button type="button" className="btn btn-ghost btn-sm" onClick={startNew}>Cancel editing</button>
           )}
         </div>
+
+        {ai && templateApi.generateBackground && (
+          <AiDesignPanel key={aiVersion} api={templateApi} eventTitle={form.eventTitle} cardWidth={form.cardWidth} cardHeight={form.cardHeight}
+            disabled={busy} onUse={(generated) => { setFile(generated); setLibraryBackground(null); setErrors((e) => ({ ...e, file: undefined })); }} />
+        )}
 
         {serverError && (
           <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{serverError}</div>
@@ -334,14 +366,9 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
           </div>
         </details>
 
-        {templateApi.generateBackground && (
-          <AiDesignPanel key={aiVersion} api={templateApi} eventTitle={form.eventTitle} cardWidth={form.cardWidth} cardHeight={form.cardHeight}
-            disabled={busy} onUse={(generated) => { setFile(generated); setLibraryBackground(null); setErrors((e) => ({ ...e, file: undefined })); }} />
-        )}
-
         <FormField
           id="baseImage"
-          label="Or upload your own background image"
+          label="Background image (optional)"
           error={err('file')}
           hint="PNG, JPG or WebP up to 5 MB. Save the template to add the image to the library."
         >
@@ -368,18 +395,20 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
         </section>
 
         <div className="flex flex-wrap gap-2">
-          <button type="submit" className="btn btn-primary" disabled={busy}>
+
+          <button type="submit" value="jpg" className="btn btn-outline" disabled={busy}>Download JPG</button>
+          <button type="submit" value="pdf" className="btn btn-outline" disabled={busy}>Download PDF</button>
+          <p className="w-full text-sm text-stone-600">Downloads stay private. Uploading shares the design and event details with all hosts. Anyone with the background URL can view the image.</p>
+          <button type="submit" value="share" className="btn btn-primary" disabled={busy}>
             {busy && <Spinner />}
-            {editing ? 'Save changes' : 'Save template'}
+            {editing?.shared ? 'Update shared template' : 'Upload as shared template'}
           </button>
         </div>
         {savedTemplate && (
           <div className="flex flex-wrap items-center gap-2 rounded border border-ivory-300 p-3">
             <p role="status" className="text-sm">{savedTemplate.eventTitle} template saved.</p>
             <TemplateGifDownload api={templateApi} templateId={savedTemplate._id} />
-            {onCreateFamily && <button type="button" className="btn btn-primary btn-sm" onClick={() => onCreateFamily(savedTemplate)}>
-              Create a family link
-            </button>}
+
           </div>
         )}
       </form>
@@ -404,7 +433,7 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
       <section className="lg:col-span-2" aria-label="Your templates">
         <h2 className="mb-3 text-2xl">Your templates</h2>
         {templates.length === 0 ? (
-          <EmptyState title="No templates yet" text="Create your first template above. Every family link is built from one." />
+          <EmptyState title="No templates yet" text="Create your first template above." />
         ) : (
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {templates.map((t) => (
@@ -415,7 +444,7 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
                   <p className="text-xs text-stone-600">{formatDate(t.eventDate)}</p>
                   <div className="mt-3 flex flex-wrap gap-2">
                     <button type="button" className="btn btn-outline btn-sm" onClick={() => startEdit(t)}>Edit</button>
-                    {onCreateFamily && <button type="button" className="btn btn-primary btn-sm" onClick={() => onCreateFamily(t)}>Create family link</button>}
+
                     <TemplateGifDownload api={templateApi} templateId={t._id} />
                     <button type="button" className="btn btn-ghost btn-sm text-red-700" onClick={() => setToDelete(t)}>Delete</button>
                   </div>
@@ -424,6 +453,22 @@ export default function TemplateStudio({ templates, onChanged, templateApi = hos
             ))}
           </ul>
         )}
+      </section>
+
+
+      <section className="lg:col-span-2 space-y-3">
+        <h2 className="text-2xl">Templates from other hosts</h2>
+        {!gallery.templates.length && <p className="text-sm">No shared designs on this page.</p>}
+        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {gallery.templates.map((item) => (
+            <li key={item._id} className="card space-y-3 p-3">
+              <CardPreview values={item} imageUrl={item.baseAssetUrl} />
+              <button type="button" className="btn btn-outline" onClick={() => startEdit(item, true)}>Use a copy</button>
+            </li>
+          ))}
+        </ul>
+        {page > 1 && <button className="btn btn-outline" onClick={() => setPage(page - 1)}>Previous</button>}
+        {gallery.more && <button className="btn btn-outline" onClick={() => setPage(page + 1)}>Next</button>}
       </section>
 
       <ConfirmDialog

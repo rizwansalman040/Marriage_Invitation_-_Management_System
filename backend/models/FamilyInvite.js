@@ -32,7 +32,7 @@ const invitedMemberSchema = new mongoose.Schema(
 const familyInviteSchema = new mongoose.Schema(
   {
     host: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-    template: { type: mongoose.Schema.Types.ObjectId, ref: 'Template', required: true },
+    template: { type: mongoose.Schema.Types.ObjectId, ref: 'Template', default: null },
     familyHeadName: { type: String, required: [true, 'Family head name is required.'], trim: true, maxlength: 120 },
     phone: { type: String, trim: true, maxlength: 20, default: '' },
     inviteToken: {

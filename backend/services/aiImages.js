@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * AI design generation behind four configurable model slots (Model 1..4).
+ * AI design generation behind the configured model slots.
  * Providers, model IDs, labels and API keys all come from environment settings (config/env.js).
  * Hosts only ever see the label, whether the model is available, and whether it takes a reference image.
  */

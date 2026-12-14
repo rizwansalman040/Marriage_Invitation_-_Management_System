@@ -1,37 +1,22 @@
-import PreviewImage from '../ui/PreviewImage';
 import { useState } from 'react';
 import { hostApi } from '../../api/endpoints';
 import { normalizeError } from '../../api/axios';
 import { useToast } from '../../context/ToastContext';
-import { copyText, formatDate } from '../../lib/format';
+import { copyText } from '../../lib/format';
 import { reportFormErrors } from '../../lib/formErrors';
-import CardActions from './CardActions';
 import InvitedGuestsFields, { emptyInvited, invitedToPayload, validateInvited } from './InvitedGuestsFields';
 import FormField from '../ui/FormField';
 import Spinner from '../ui/Spinner';
-import EmptyState from '../ui/EmptyState';
 
-/** Create a family link: head name + who is invited + template -> one shareable link (and the family's card). */
-export default function CreateFamily({ templates, initialTemplateId, onCreated, onGoToTemplates, onOpenExcel }) {
+export default function CreateFamily({ onCreated }) {
   const toast = useToast();
-  const [form, setForm] = useState({ familyHeadName: '', templateId: initialTemplateId || '', phone: '' });
+  const [form, setForm] = useState({ familyHeadName: '', phone: '' });
   const [invited, setInvited] = useState(emptyInvited);
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState('');
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState(null);
 
-  if (templates.length === 0) {
-    return (
-      <EmptyState
-        title="Create a template first"
-        text="Family links are built from a template (your design plus the event details)."
-        action={<button type="button" className="btn btn-primary" onClick={onGoToTemplates}>Open template studio</button>}
-      />
-    );
-  }
-
-  const templateId = templates.some((template) => template._id === form.templateId) ? form.templateId : templates[0]._id;
   const set = (field) => (event) => setForm((f) => ({ ...f, [field]: event.target.value }));
 
   const handleSubmit = async (event) => {
@@ -48,7 +33,7 @@ export default function CreateFamily({ templates, initialTemplateId, onCreated, 
 
     setBusy(true);
     try {
-      const res = await hostApi.createInvite({ familyHeadName: name, templateId, phone: form.phone.trim(), ...invitedToPayload(invited) });
+      const res = await hostApi.createInvite({ familyHeadName: name, phone: form.phone.trim(), ...invitedToPayload(invited) });
       setCreated(res.invite);
       setForm((f) => ({ ...f, familyHeadName: '', phone: '' }));
       setInvited(emptyInvited());
@@ -77,17 +62,10 @@ export default function CreateFamily({ templates, initialTemplateId, onCreated, 
         {serverError && (
           <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{serverError}</div>
         )}
-        <FormField id="familyHeadName" label="Family head name" required error={errors.familyHeadName} hint="Printed on the card exactly as you type it.">
+        <FormField id="familyHeadName" label="Family head name" required error={errors.familyHeadName}>
           <input id="familyHeadName" className="input" value={form.familyHeadName} onChange={set('familyHeadName')} maxLength={120} placeholder="Mr. & Mrs. Tariq Mahmood & Family" />
         </FormField>
         <InvitedGuestsFields value={invited} onChange={setInvited} error={errors.invited} idPrefix="new-family" />
-        <FormField id="templateId" label="Template" required error={errors.templateId}>
-          <select id="templateId" className="input" value={templateId} onChange={set('templateId')}>
-            {templates.map((t) => (
-              <option key={t._id} value={t._id}>{t.eventTitle} ({t.brideName} &amp; {t.groomName}) - {formatDate(t.eventDate)}</option>
-            ))}
-          </select>
-        </FormField>
         <FormField id="phone" label="Phone (optional)" error={errors.phone} hint="Only for your own reference.">
           <input id="phone" inputMode="tel" className="input" value={form.phone} onChange={set('phone')} maxLength={20} />
         </FormField>
@@ -113,13 +91,10 @@ export default function CreateFamily({ templates, initialTemplateId, onCreated, 
               </p>
               <a className="btn btn-outline btn-sm mt-2" href={`${created.inviteLink}#rsvp-heading`} target="_blank" rel="noreferrer">Open the family’s page</a>
             </div>
-            <PreviewImage src={created.gifUrl} alt={`Invitation card for ${created.familyHeadName}`} loading="lazy" className="w-full rounded-xl border border-ivory-300 bg-ivory-200" />
-            <CardActions invite={created} />
-            <button type="button" className="btn btn-outline btn-sm" onClick={onOpenExcel}>Connect RSVP list to Excel</button>
           </div>
         ) : (
           <div className="rounded-2xl border border-dashed border-gold-400 bg-ivory-50 p-8 text-center text-sm text-stone-600">
-            The family link and its card will appear here.
+            The family link will appear here.
           </div>
         )}
       </div>

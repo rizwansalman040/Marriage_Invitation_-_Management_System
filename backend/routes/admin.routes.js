@@ -18,6 +18,8 @@ router.get('/hosts', validate(adminListHostsRules), listHosts);
 router.get('/dashboard', getSummary);
 router.get('/templates', validate(paginationRules), templates.listTemplates);
 router.get('/templates/:id/gif-download', validate(templateIdRules), templates.getGifDownload);
+router.get('/templates/shared', validate(paginationRules), templates.listShared);
+router.post('/templates/download', uploadBaseImage, validate(templateRules(false)), templates.downloadDraft);
 router.post('/templates', uploadBaseImage, validate(templateRules(false)), templates.createTemplate);
 router.put('/templates/:id', uploadBaseImage, validate(templateIdRules, templateRules(true)), templates.updateTemplate);
 router.delete('/templates/:id', validate(templateIdRules), templates.deleteTemplate);

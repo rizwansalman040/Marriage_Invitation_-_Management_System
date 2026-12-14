@@ -41,6 +41,7 @@ const colorField = (defaultValue) => ({
 
 const templateSchema = new mongoose.Schema(
   {
+    shared: { type: Boolean, default: false },
     host: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     brideName: { type: String, required: [true, 'Bride name is required.'], trim: true, maxlength: 60 },
     groomName: { type: String, required: [true, 'Groom name is required.'], trim: true, maxlength: 60 },

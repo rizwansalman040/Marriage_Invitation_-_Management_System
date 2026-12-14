@@ -30,6 +30,7 @@ function toTemplateDTO(t) {
   const colors = t.themeColors && typeof t.themeColors.toObject === 'function' ? t.themeColors.toObject() : t.themeColors;
   return {
     _id: t._id,
+    shared: Boolean(t.shared),
     brideName: t.brideName,
     groomName: t.groomName,
     eventTitle: t.eventTitle,

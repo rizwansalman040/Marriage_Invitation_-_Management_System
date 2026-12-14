@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { getErrorMessage } from '../../api/axios';
+import { saveBlob } from '../../api/endpoints';
+import { cardFrameToPdf } from '../../lib/cardPdf';
 import Spinner from '../ui/Spinner';
 
 const MAX_REFERENCE_BYTES = 5 * 1024 * 1024;
@@ -11,9 +13,8 @@ function dataUrlToFile(dataUrl) {
 }
 
 /**
- * Describe the design in words, optionally add a JPG/GIF reference, pick one of the four models, then
- * generate. The result is only a preview: nothing is stored until the host clicks "Use this design" and
- * saves the template, so a failed save never loses it. Names, date and venue are drawn by the app.
+ * Describe the design in words, optionally add a JPG/GIF reference, pick one of the two models, then
+ * generate. The preview becomes the current background without publishing it.
  */
 export default function AiDesignPanel({ api, eventTitle, cardWidth, cardHeight, disabled, onUse }) {
   const [models, setModels] = useState(null);
@@ -27,7 +28,6 @@ export default function AiDesignPanel({ api, eventTitle, cardWidth, cardHeight, 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
-  const [used, setUsed] = useState(false);
   const [fileInputKey, setFileInputKey] = useState(0);
 
   useEffect(() => {
@@ -66,7 +66,6 @@ export default function AiDesignPanel({ api, eventTitle, cardWidth, cardHeight, 
     if (prompt.trim().length < 5) { setError('Describe the colours, style or layout you want (at least a few words).'); return; }
     setBusy(true);
     setError('');
-    setUsed(false);
     try {
       const form = new FormData();
       form.append('model', modelId);
@@ -76,7 +75,9 @@ export default function AiDesignPanel({ api, eventTitle, cardWidth, cardHeight, 
       if (cardHeight) form.append('cardHeight', cardHeight);
       if (reference && !conflict) form.append('referenceImage', reference);
       else if (reference && conflict && textOnly) form.append('textOnly', 'true');
-      setResult(await api.generateBackground(form));
+      const design = await api.generateBackground(form);
+      setResult(design);
+      onUse(dataUrlToFile(design.image));
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -84,7 +85,14 @@ export default function AiDesignPanel({ api, eventTitle, cardWidth, cardHeight, 
     }
   };
 
-  const use = () => { onUse(dataUrlToFile(result.image)); setUsed(true); };
+  const download = async (format) => {
+    try {
+      const jpeg = dataUrlToFile(result.image);
+      saveBlob(format === 'pdf' ? await cardFrameToPdf(jpeg) : jpeg, 'design.' + format);
+    } catch { setError('Could not download the design. Please retry.'); }
+  };
+
+  const use = () => { onUse(dataUrlToFile(result.image)); };
 
   return (
     <section aria-label="Design with AI" className="space-y-4 rounded-lg border border-ivory-300 p-4">
@@ -153,15 +161,17 @@ export default function AiDesignPanel({ api, eventTitle, cardWidth, cardHeight, 
           {result ? 'Regenerate' : 'Generate design'}
         </button>
         {result && (
-          <button type="button" className="btn btn-primary" onClick={use} disabled={busy || disabled || used}>{used ? 'Selected' : 'Use this design'}</button>
+          <button type="button" className="btn btn-primary" onClick={use} disabled={busy || disabled}>Apply again</button>
         )}
       </div>
       {busy && <p role="status" className="text-sm text-stone-600">Creating your design with {model?.label}. This can take up to a minute.</p>}
       {result && !busy && (
         <div className="space-y-1">
+          <button type="button" className="btn btn-outline btn-sm" onClick={() => download('jpg')}>Design JPG</button>
+          <button type="button" className="btn btn-outline btn-sm" onClick={() => download('pdf')}>Design PDF</button>
           <img src={result.image} alt="AI generated card background" className="max-h-96 w-full rounded border object-contain" />
           <p className="text-xs text-stone-600">Made with {result.model.label}. {result.usedReference ? 'Your reference image was used.' : 'No reference image was used.'}</p>
-          {used && <p role="status" className="text-sm text-stone-700">Design selected. Save the template to keep it.</p>}
+          <p role="status" className="text-sm text-stone-700">Add event details below to download or share the card.</p>
         </div>
       )}
     </section>

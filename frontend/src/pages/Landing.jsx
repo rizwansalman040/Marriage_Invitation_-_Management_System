@@ -6,11 +6,11 @@ import useDocumentTitle from '../hooks/useDocumentTitle';
 const STEPS = [
   {
     title: 'Design the card once',
-    text: 'Upload your artwork or animated GIF, add the couple, event, venue and colors, and see a live preview.',
+    text: 'Choose your own artwork or generate a background with AI. Add event details and download a JPG or PDF.',
   },
   {
-    title: 'A personal card for every family',
-    text: 'Enter each family head and get a card with their name on it, plus a private link to send on WhatsApp.',
+    title: 'Create a private family link',
+    text: 'Enter the family head and invited guests to get a link for WhatsApp. No card is required.',
   },
   {
     title: 'Watch the guest count grow',
@@ -23,7 +23,7 @@ const FEATURES = [
   'Detailed member lists or a quick total count',
   'Lock a family\u2019s RSVP whenever you like',
   'Export the grouped guest list as CSV',
-  'Private by design: families only ever see their own card',
+  'A separate RSVP link for each family',
 ];
 
 export default function Landing() {
@@ -39,7 +39,7 @@ export default function Landing() {
             Personal invitations for every family. One clear guest count.
           </h1>
           <p className="mx-auto mt-5 max-w-2xl text-lg text-ivory-200">
-            {env.APP_NAME} helps wedding hosts send beautiful cards with each family&rsquo;s name on them, collect RSVPs
+            {env.APP_NAME} helps wedding hosts design wedding cards, collect RSVPs
             through a private link, and see the total number of guests at a glance.
           </p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">

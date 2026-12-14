@@ -201,17 +201,15 @@ const R2_PUBLIC_URL_ALIASES = (raw('R2_PUBLIC_URL_ALIASES') || '').split(',')
   .map((item) => item.trim().replace(/\/+$/, '')).filter(Boolean);
 
 // ---------------------------------------------------------------------------
-// AI design generation: four configurable model slots shown in Template Studio.
+// AI design generation: two configurable models in AI Template Studio.
 // ---------------------------------------------------------------------------
-const AI_PROVIDERS = ['cloudflare', 'openrouter', 'openai', 'gemini'];
+const AI_PROVIDERS = ['cloudflare', 'gemini'];
 const AI_SLOT_DEFAULTS = [
-  { provider: 'cloudflare', model: '@cf/black-forest-labs/flux-1-schnell' },
-  { provider: 'openrouter', model: 'google/gemini-2.5-flash-image' },
-  { provider: 'openai', model: 'gpt-image-1.5' },
-  { provider: 'gemini', model: 'gemini-3.1-flash-image' },
+  { slot: 1, provider: 'cloudflare', model: '@cf/black-forest-labs/flux-1-schnell' },
+  { slot: 4, provider: 'gemini', model: 'gemini-3.1-flash-image' },
 ];
-const AI_MODELS = Object.freeze(AI_SLOT_DEFAULTS.map((defaults, index) => {
-  const slot = index + 1;
+const AI_MODELS = Object.freeze(AI_SLOT_DEFAULTS.map((defaults) => {
+  const { slot } = defaults; // Preserve existing environment names.
   const provider = (raw(`MODEL_${slot}_PROVIDER`) || defaults.provider).toLowerCase();
   if (!AI_PROVIDERS.includes(provider)) {
     problems.push(`MODEL_${slot}_PROVIDER must be one of ${AI_PROVIDERS.join(', ')} (got "${provider}").`);
@@ -232,8 +230,6 @@ const AI_MODELS = Object.freeze(AI_SLOT_DEFAULTS.map((defaults, index) => {
 }));
 const AI_KEYS = Object.freeze({
   cloudflare: readSecret('CF_AI_API_TOKEN'),
-  openrouter: readSecret('OPENROUTER_API_KEY'),
-  openai: readSecret('OPENAI_API_KEY'),
   gemini: readSecret('GEMINI_API_KEY'),
 });
 const CF_ACCOUNT_ID = readSecret('CF_ACCOUNT_ID') || R2_ACCOUNT_ID;

@@ -15,7 +15,7 @@ const TEMPLATE_PUBLIC_FIELDS =
   'brideName groomName eventTitle eventDate eventTime venue mapUrl themeColors fontStyle rsvpDeadline';
 
 async function assertAvailable(invite) {
-  if (!invite?.template || !await User.exists({ _id: invite.host, role: 'host', deletedAt: null })) {
+  if (!invite || !await User.exists({ _id: invite.host, role: 'host', deletedAt: null })) {
     throw new AppError('This invitation was not found.', 404, { code: 'NOT_FOUND' });
   }
 }
@@ -76,7 +76,7 @@ const getPublicInvite = asyncHandler(async (req, res) => {
       invited: toInvitedDTO(invite),
       rsvp: toRsvpDTO(invite),
     },
-    event: {
+    event: template ? {
       brideName: template.brideName,
       groomName: template.groomName,
       eventTitle: template.eventTitle,
@@ -87,7 +87,7 @@ const getPublicInvite = asyncHandler(async (req, res) => {
       themeColors: template.themeColors,
       fontStyle: template.fontStyle,
       rsvpDeadline: template.rsvpDeadline || null,
-    },
+    } : {},
   });
 });
 

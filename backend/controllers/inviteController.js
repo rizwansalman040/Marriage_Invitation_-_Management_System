@@ -105,29 +105,29 @@ const MAX_TOKEN_ATTEMPTS = 5;
 
 /**
  * POST /api/host/invites - creates a family link and its personalized card.
- * Input: { familyHeadName, templateId, phone?, invitedMode?: 'members'|'total', invitedMembers?, invitedTotal? }.
+ * Input: { familyHeadName, templateId?, phone?, invitedMode?: 'members'|'total', invitedMembers?, invitedTotal? }.
  * Output: 201 { success, invite } where invite includes gifUrl, inviteToken and inviteLink
  * (FRONTEND_PUBLIC_URL/invite/<Name_hex>); 404 when the template is not theirs.
  * The token is random; if it ever collides with an existing one a new token is drawn.
  */
 const createInvite = asyncHandler(async (req, res) => {
   const { familyHeadName, templateId, phone } = req.body;
-  const template = await loadOwnTemplate(templateId, req.user.id);
+  const template = templateId ? await loadOwnTemplate(templateId, req.user.id) : null;
 
   for (let attempt = 1; attempt <= MAX_TOKEN_ATTEMPTS; attempt += 1) {
     const invite = new FamilyInvite({
       host: req.user.id,
-      template: template._id,
+      template: template?._id ?? null,
       familyHeadName,
       inviteToken: makeInviteToken(familyHeadName),
       phone: phone || '',
     });
     applyInvited(invite, req.body);
-    await ensureCard(invite, template); // the card shows the link, so a new token needs a new card
+    if (template) await ensureCard(invite, template); // the card shows the link, so a new token needs a new card
     try {
       await invite.save();
     } catch (error) {
-      await deleteAsset(invite.cardPublicId);
+      if (invite.cardPublicId) await deleteAsset(invite.cardPublicId);
       if (error.code === 11000 && error.keyPattern?.inviteToken && attempt < MAX_TOKEN_ATTEMPTS) continue;
       throw error;
     }
@@ -151,10 +151,11 @@ const updateInvite = asyncHandler(async (req, res) => {
   if (familyHeadName !== undefined) invite.familyHeadName = familyHeadName;
   if (phone !== undefined) invite.phone = phone || '';
   applyInvited(invite, req.body); // the link (inviteToken) is immutable, so a shared link keeps working
-  const template = await loadOwnTemplate(templateId || invite.template, req.user.id);
+  const selected = templateId || invite.template;
+  const template = selected ? await loadOwnTemplate(selected, req.user.id) : null;
   if (templateId) invite.template = template._id;
 
-  const cardRegenerated = familyHeadName !== undefined || templateId !== undefined
+  const cardRegenerated = template && (familyHeadName !== undefined || templateId !== undefined)
     ? await ensureCard(invite, template)
     : false;
   await saveUpdatedCard(invite, previousCardId);
@@ -170,7 +171,7 @@ const deleteInvite = asyncHandler(async (req, res) => {
   const invite = await FamilyInvite.findOneAndDelete({ _id: req.params.id, host: req.user.id })
     .select('cardPublicId').lean();
   if (!invite) throw new AppError('Family invitation not found.', 404, { code: 'NOT_FOUND' });
-  await deleteAsset(invite.cardPublicId);
+  if (invite.cardPublicId) await deleteAsset(invite.cardPublicId);
   res.json({ success: true, message: 'Family invitation deleted.' });
 });
 
@@ -183,6 +184,7 @@ const regenerateCard = asyncHandler(async (req, res) => {
   const invite = await FamilyInvite.findOne({ _id: req.params.id, host: req.user.id });
   if (!invite) throw new AppError('Family invitation not found.', 404, { code: 'NOT_FOUND' });
 
+  if (!invite.template) throw new AppError("This link has no card.", 400);
   const template = await loadOwnTemplate(invite.template, req.user.id);
   const previousCardId = invite.cardPublicId;
   await ensureCard(invite, template, { force: true });

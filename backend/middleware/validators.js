@@ -108,6 +108,8 @@ function templateRules(partial) {
       .withMessage(`${label} must be a hex color such as #7a1f2b.`);
 
   return [
+    body('sourceTemplateId').optional().isMongoId(),
+    body('shared').optional().isBoolean().toBoolean(),
     text('brideName', 'Bride name', 60),
     text('groomName', 'Groom name', 60),
     text('eventTitle', 'Event title', 60),
@@ -148,7 +150,7 @@ function templateRules(partial) {
 const templateIdRules = [idParam('id')];
 
 const aiBackgroundRules = [
-  body('model').isIn(['model-1', 'model-2', 'model-3', 'model-4']).withMessage('Choose a model.'),
+  body('model').isIn(['model-1', 'model-4']).withMessage('Choose a model.'),
   body('designPrompt').isString().withMessage('Describe the design you want.').bail().customSanitizer(cleanText)
     .isLength({ min: 5, max: 1000 }).withMessage('Describe the design in 5 to 1000 characters.'),
   body('eventTitle').optional({ values: 'falsy' }).isString().isLength({ max: 60 }).withMessage('Event is too long.'),
@@ -184,7 +186,7 @@ const inviteCreateRules = [
   body('familyHeadName').isString().withMessage('Family head name is required.').bail()
     .customSanitizer(cleanText)
     .isLength({ min: 2, max: 120 }).withMessage('Family head name must be 2 to 120 characters.'),
-  body('templateId').isMongoId().withMessage('Choose a valid template.'),
+  body('templateId').optional().isMongoId().withMessage('Choose a valid template.'),
   phoneRule,
   ...invitedRules,
 ];

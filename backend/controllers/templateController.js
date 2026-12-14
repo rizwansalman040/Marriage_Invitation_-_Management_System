@@ -11,7 +11,8 @@ const { parseLayout } = require('../utils/cardLayout');
 const mongoose = require('mongoose');
 const MediaAsset = require('../models/MediaAsset');
 const { registerMedia, importExistingMedia, saveWithMedia } = require('../services/mediaLibrary');
-const { ensureTemplateExport, toDownloadUrl } = require('../services/cardService');
+const { renderCard } = require("../services/r2CardRenderer");
+const { buildLayers, ensureTemplateExport, toDownloadUrl } = require('../services/cardService');
 const ai = require('../services/aiImages');
 
 const SIMPLE_FIELDS = ['brideName', 'groomName', 'eventTitle', 'venue', 'eventDate', 'fontStyle', 'eventTime', 'mapUrl', 'message', 'animation', 'cardWidth', 'cardHeight'];
@@ -74,6 +75,14 @@ async function resolveBackground(req) {
     }
     return asset;
   }
+
+  if (!backgroundAssetId && req.body.sourceTemplateId) {
+    const source = await Template.findOne({
+      _id: req.body.sourceTemplateId, $or: [{ host: req.user.id }, { shared: true }],
+    }).lean();
+    if (!source) throw new AppError('Template unavailable.', 404);
+    return { publicId: source.basePublicId, url: source.baseAssetUrl };
+  }
   if (!backgroundAssetId) return null;
   if (typeof backgroundAssetId !== 'string' || !mongoose.isObjectIdOrHexString(backgroundAssetId)) {
     throw new AppError('Invalid background selection.', 400);
@@ -123,6 +132,7 @@ const createTemplate = asyncHandler(async (req, res) => {
 
   const template = await saveWithMedia(asset.publicId, fields.layers, () => Template.create({
     ...fields,
+    shared: req.body.shared === true,
     ...(colors ? { themeColors: colors } : {}),
     ...(hasDeadline && deadline ? { rsvpDeadline: deadline } : {}),
     host: req.user.id,
@@ -143,6 +153,7 @@ const updateTemplate = asyncHandler(async (req, res) => {
 
   const { fields, colors, hasDeadline, deadline } = await pickTemplateInput(req.body, req.user.id);
   template.set(fields);
+  if (req.body.shared === true) template.shared = true;
   if (colors) Object.entries(colors).forEach(([key, value]) => template.set(`themeColors.${key}`, value));
   if (hasDeadline) template.set('rsvpDeadline', deadline);
 
@@ -226,7 +237,7 @@ const getGifDownload = asyncHandler(async (req, res) => {
 });
 
 /**
- * GET /api/host/ai/models - the four model slots (label, availability, reference-image support).
+ * GET /api/host/ai/models - available model slots (label, availability, reference-image support).
  */
 const listAiModels = asyncHandler(async (req, res) => {
   res.set('Cache-Control', 'no-store').json({ success: true, models: await ai.listModels() });
@@ -248,4 +259,26 @@ const generateBackground = asyncHandler(async (req, res) => {
   });
 });
 
-module.exports = { listAiModels, generateBackground, listTemplates, getTemplate, createTemplate, updateTemplate, deleteTemplate, uploadLayer, getGifDownload };
+
+const listShared = asyncHandler(async (req, res) => {
+  const { limit, skip, page } = parsePagination(req.query);
+  const filter = { shared: true, host: { $ne: req.user.id } };
+  const items = await Template.find(filter).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit + 1).lean();
+  res.json({ success: true, templates: items.slice(0, limit).map(toTemplateDTO), page, more: items.length > limit });
+});
+
+// Render an unsaved card in memory. Only stored assets may be loaded by ID.
+const downloadDraft = asyncHandler(async (req, res) => {
+  const { fields, colors } = await pickTemplateInput(req.body, req.user.id);
+  if (req.file && !['png', 'jpeg', 'jpg', 'webp'].includes(detectImageType(req.file.buffer))) {
+    throw new AppError('Choose a PNG, JPG or WebP background.', 400);
+  }
+  const asset = req.file ? null : await resolveBackground(req);
+  if (!req.file && !asset) throw new AppError('Choose a background.', 400);
+  const draft = { ...fields, themeColors: colors, basePublicId: asset?.publicId, baseAssetUrl: asset?.url };
+  const { layers } = buildLayers(draft, '', '');
+  const output = await renderCard(draft, layers, { format: 'jpeg', background: req.file?.buffer });
+  res.set('Cache-Control', 'no-store').type('image/jpeg').send(output.buffer);
+});
+
+module.exports = { listShared, downloadDraft, listAiModels, generateBackground, listTemplates, getTemplate, createTemplate, updateTemplate, deleteTemplate, uploadLayer, getGifDownload };

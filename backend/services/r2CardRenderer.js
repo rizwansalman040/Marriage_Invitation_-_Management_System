@@ -95,7 +95,7 @@ async function defaultLoad(key, url) {
  * @param {{format?: 'gif'|'jpeg', load?: Function, motionColors?: string[]}} [options]
  * @returns {Promise<{buffer: Buffer, contentType: string, extension: string, frames: number}>}
  */
-async function renderCard(template, layers, { format = 'gif', load = defaultLoad, motionColors = ['#ffe9a8', '#ffffff'] } = {}) {
+async function renderCard(template, layers, { format = 'gif', background, load = defaultLoad, motionColors = ['#ffe9a8', '#ffffff'] } = {}) {
   const sharp = require('sharp');
   const motion = format === 'gif' && ['sparkle', 'petals'].includes(template.animation) ? template.animation : null;
   const fullWidth = template.cardWidth || 1000;
@@ -107,7 +107,7 @@ async function renderCard(template, layers, { format = 'gif', load = defaultLoad
 
   async function loadImage(key, url) {
     if (!media.has(key)) {
-      const input = await load(key, url);
+      const input = background && key === template.basePublicId ? background : await load(key, url);
       const info = await image(input).metadata();
       const delays = Array.from({ length: info.pages || 1 }, (_, index) => Math.max(20, info.delay?.[index] || 100));
       media.set(key, { input, delays, duration: delays.reduce((sum, delay) => sum + delay, 0) });

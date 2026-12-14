@@ -31,6 +31,8 @@ router.use(authenticate, requireRole('host'));
 
 // Templates (multipart routes parse the upload first, then validate the fields)
 router.get('/templates', validate(paginationRules), templates.listTemplates);
+router.get('/templates/shared', validate(paginationRules), templates.listShared);
+router.post('/templates/download', uploadBaseImage, validate(templateRules(false)), templates.downloadDraft);
 router.post('/templates', uploadBaseImage, validate(templateRules(false)), templates.createTemplate);
 router.get('/ai/models', templates.listAiModels);
 router.post('/templates/ai-background', aiHostLimiter, uploadReferenceImage, validate(aiBackgroundRules), templates.generateBackground);

@@ -138,11 +138,9 @@ export default function FamilyCard({ invite, onChange, onDelete }) {
             )}
           </div>
 
-          <div className="grid gap-4 md:grid-cols-[220px_minmax(0,1fr)]">
-            {invite.gifUrl ? (
+          <div className={invite.gifUrl ? 'grid gap-4 md:grid-cols-[220px_minmax(0,1fr)]' : ''}>
+            {invite.gifUrl && (
               <PreviewImage src={invite.gifUrl} alt={`Card for ${invite.familyHeadName}`} loading="lazy" className="w-full rounded-lg border border-ivory-300 bg-ivory-200" />
-            ) : (
-              <div className="rounded-lg border border-dashed border-ivory-300 p-4 text-sm text-stone-500">No card yet.</div>
             )}
             <div className="space-y-3">
               <div>
@@ -153,11 +151,11 @@ export default function FamilyCard({ invite, onChange, onDelete }) {
                 </div>
               </div>
               <div className="flex flex-wrap gap-2">
-                <CardActions invite={invite} />
+                {invite.gifUrl && <CardActions invite={invite} />}
                 <a className="btn btn-outline btn-sm" href={`${invite.inviteLink}#rsvp-heading`} target="_blank" rel="noopener noreferrer">Open guest RSVP form</a>
-                <button type="button" className="btn btn-outline btn-sm" onClick={regenerate} disabled={busy === 'card'}>
+                {invite.template && <button type="button" className="btn btn-outline btn-sm" onClick={regenerate} disabled={busy === 'card'}>
                   {busy === 'card' && <Spinner />}Regenerate card
-                </button>
+                </button>}
                 <button type="button" className="btn btn-outline btn-sm" onClick={() => setEditing((e) => !e)}>
                   {editing ? 'Cancel edit' : 'Edit family'}
                 </button>
@@ -168,7 +166,7 @@ export default function FamilyCard({ invite, onChange, onDelete }) {
                 <input type="checkbox" className="h-5 w-5 accent-maroon-700" checked={invite.isLocked} onChange={toggleLock} disabled={busy === 'lock'} />
                 <span>
                   <span className="font-medium">Lock RSVP</span>
-                  <span className="block text-xs text-stone-500">Locked families can still see their card but cannot change their answer.</span>
+                  <span className="block text-xs text-stone-500">Locked families can view their RSVP but cannot change it.</span>
                 </span>
               </label>
 

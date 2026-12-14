@@ -15,6 +15,7 @@ const TABS = [
   { id: 'guests', label: 'Guest list' },
   { id: 'create', label: 'Create family link' },
   { id: 'templates', label: 'Template studio' },
+  { id: 'ai', label: 'AI Template Studio' },
   { id: 'media', label: 'Shared media' },
   { id: 'excel', label: 'Excel connection' },
 ];
@@ -30,7 +31,6 @@ export default function HostDashboard() {
   const [summaryError, setSummaryError] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
   const [exporting, setExporting] = useState(false);
-  const [preferredTemplate, setPreferredTemplate] = useState('');
 
   const loadTemplates = useCallback(async () => {
     try {
@@ -112,15 +112,11 @@ export default function HostDashboard() {
           <GuestList templates={templates} refreshKey={refreshKey} onChanged={handleChanged} onGoToCreate={() => setTab('create')} />
         )}
         {tab === 'create' && (
-          <CreateFamily templates={templates} initialTemplateId={preferredTemplate}
-            onCreated={() => handleChanged({ summaryOnly: true })} onGoToTemplates={() => setTab('templates')}
-            onOpenExcel={() => setTab('excel')} />
+          <CreateFamily onCreated={() => handleChanged({ summaryOnly: true })} />
         )}
-        {tab === 'templates' && <TemplateStudio templates={templates} onChanged={handleChanged} onCreateFamily={(template) => {
-          setTemplates((current) => current.some((item) => item._id === template._id) ? current : [template, ...current]);
-          setPreferredTemplate(template._id);
-          setTab('create');
-        }} />}
+        {(tab === 'templates' || tab === 'ai') && (
+          <TemplateStudio key={tab} ai={tab === 'ai'} templates={templates} onChanged={handleChanged} />
+        )}
         {tab === 'media' && <SharedMedia api={hostApi} />}
         {tab === 'excel' && <ExcelConnection />}
       </div>

@@ -213,7 +213,7 @@ export default function PublicInvite() {
   return (
     <main className="mx-auto max-w-xl pb-12">
       <div className="bg-ivory-200">
-        {invite.gifUrl ? (
+        {invite.gifUrl && (
           <PreviewImage
             src={invite.gifUrl}
             alt={`Wedding invitation for ${invite.familyHeadName}`}
@@ -223,20 +223,18 @@ export default function PublicInvite() {
             onLoad={() => setImageLoaded(true)}
             onError={() => setImageLoaded(true)}
           />
-        ) : (
-          <div className="flex h-64 items-center justify-center px-6 text-center" style={{ backgroundColor: colors.primary, color: colors.text, ...font }}>
-            <span className="text-3xl">{event.brideName} &amp; {event.groomName}</span>
-          </div>
         )}
       </div>
 
       <div className="px-4">
         <header className="py-6 text-center" style={font}>
+          {event.eventTitle ? <>
           <p className="text-sm uppercase tracking-widest" style={{ color: colors.secondary }}>{event.eventTitle}</p>
           <h1 className="mt-1 text-3xl !text-stone-900" style={font}>{event.brideName} &amp; {event.groomName}</h1>
           <p className="mt-3 text-base text-stone-700">{formatDate(event.eventDate)}{event.eventTime && ` at ${event.eventTime}`}</p>
           <p className="text-base text-stone-700">{event.venue}</p>
           {event.mapUrl && <a className="mt-2 inline-block underline" href={event.mapUrl} target="_blank" rel="noreferrer">View venue map</a>}
+          </> : <h1 className="text-3xl">{invite.familyHeadName}</h1>}
           <div className="mx-auto mt-4 h-px w-24" style={{ backgroundColor: colors.accent }} />
         </header>
 

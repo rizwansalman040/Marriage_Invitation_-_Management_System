@@ -30,6 +30,8 @@ export const adminApi = {
   getSummary: () => data(api.get('/admin/dashboard')),
   listInvitations: (params) => data(api.get('/admin/invitations', { params })),
   removeInvitation: (id) => data(api.delete(`/admin/invitations/${id}`)),
+  listShared: (page) => data(api.get('/admin/templates/shared', { params: { page, limit: 12 } })),
+  downloadDraft: (values, file) => data(api.post('/admin/templates/download', buildTemplateFormData(values, file), { responseType: 'blob', timeout: 60000 })),
   listTemplates: (params) => data(api.get('/admin/templates', { params })),
   createTemplate: (values, file) => data(api.post('/admin/templates', buildTemplateFormData(values, file))),
   updateTemplate: (id, values, file) => data(api.put(`/admin/templates/${id}`, buildTemplateFormData(values, file))),
@@ -52,6 +54,8 @@ export function buildTemplateFormData(values, file) {
   if (file) form.append('baseImage', file);
   if (values.layers !== undefined) form.append('layers', JSON.stringify(values.layers));
   if (values.backgroundAssetId) form.append('backgroundAssetId', values.backgroundAssetId);
+  if (values.sourceTemplateId) form.append('sourceTemplateId', values.sourceTemplateId);
+  if (values.shared) form.append('shared', 'true');
   if (values.kind) form.append('kind', values.kind);
   return form;
 }
@@ -80,6 +84,8 @@ export const hostApi = {
   aiModels: () => data(api.get('/host/ai/models')),
   /** Multipart: model, designPrompt, eventTitle?, cardWidth?, cardHeight?, textOnly?, referenceImage? (JPG/GIF). */
   generateBackground: (form) => data(api.post('/host/templates/ai-background', form, { timeout: 120000 })),
+  listShared: (page) => data(api.get('/host/templates/shared', { params: { page, limit: 12 } })),
+  downloadDraft: (values, file) => data(api.post('/host/templates/download', buildTemplateFormData(values, file), { responseType: 'blob', timeout: 60000 })),
   listTemplates: (params) => data(api.get('/host/templates', { params })),
   createTemplate: (values, file) => data(api.post('/host/templates', buildTemplateFormData(values, file))),
   updateTemplate: (id, values, file) => data(api.put(`/host/templates/${id}`, buildTemplateFormData(values, file))),
